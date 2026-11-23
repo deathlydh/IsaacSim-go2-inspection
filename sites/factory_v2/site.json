@@ -1,0 +1,221 @@
+{
+  "schema_version": 1,
+  "kind": "isaac_scene_review",
+  "site_id": "factory_v2",
+  "scene": "../../scenes/factory_v2.usda",
+  "coordinates": {
+    "frame": "world",
+    "units": "m",
+    "up": "+Z",
+    "yaw": "degrees CCW from +X"
+  },
+  "robot_spawn": {
+    "position": [
+      -6,
+      -3.2,
+      0
+    ],
+    "yaw_deg": 90
+  },
+  "world_waypoints": {
+    "parking": [
+      -6,
+      -3.2
+    ],
+    "bend": [
+      -6,
+      2.8
+    ],
+    "west_split": [
+      -2.6,
+      2.8
+    ],
+    "east_join": [
+      5.15,
+      2.8
+    ],
+    "pump": [
+      5.15,
+      2.8
+    ],
+    "vent": [
+      5.15,
+      -2.65
+    ],
+    "east_bypass": [
+      5.15,
+      -3
+    ],
+    "west_bypass": [
+      -2.6,
+      -3
+    ]
+  },
+  "routes": {
+    "primary": [
+      "parking",
+      "bend",
+      "west_split",
+      "east_join",
+      "vent",
+      "east_join",
+      "west_split",
+      "bend",
+      "parking"
+    ],
+    "bypass": [
+      "west_split",
+      "west_bypass",
+      "east_bypass",
+      "east_join"
+    ]
+  },
+  "stations": [
+    {
+      "id": "pump",
+      "instrument_ids": [
+        "TI101",
+        "GD102"
+      ],
+      "nominal_stop_world": {
+        "x": 5.15,
+        "y": 2.8,
+        "yaw_deg": 0
+      },
+      "camera": {
+        "world_look_direction": [
+          1,
+          0,
+          0
+        ],
+        "nominal_face_distance_m": 1.193
+      }
+    },
+    {
+      "id": "vent",
+      "instrument_ids": [
+        "RH201",
+        "CD202"
+      ],
+      "nominal_stop_world": {
+        "x": 5.15,
+        "y": -2.65,
+        "yaw_deg": 0
+      },
+      "camera": {
+        "world_look_direction": [
+          1,
+          0,
+          0
+        ],
+        "nominal_face_distance_m": 1.193
+      }
+    }
+  ],
+  "verified_stops": "verified_stops.json",
+  "instruments": [
+    {
+      "id": "TI101",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "pump",
+      "prim": "/World/Instruments/TI101",
+      "world_face_center_m": [
+        6.67,
+        3.06,
+        0.62
+      ],
+      "world_face_normal": [
+        -1,
+        0,
+        0
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "GD102",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "pump",
+      "prim": "/World/Instruments/GD102",
+      "world_face_center_m": [
+        6.67,
+        2.54,
+        0.62
+      ],
+      "world_face_normal": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "RH201",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "vent",
+      "prim": "/World/Instruments/RH201",
+      "world_face_center_m": [
+        6.67,
+        -2.39,
+        0.62
+      ],
+      "world_face_normal": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "CD202",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "vent",
+      "prim": "/World/Instruments/CD202",
+      "world_face_center_m": [
+        6.67,
+        -2.91,
+        0.62
+      ],
+      "world_face_normal": [
+        -1,
+        0,
+        0
+      ]
+    }
+  ],
+  "future_blockage": {
+    "world_bounds_m": [
+      [
+        0.5,
+        1.25,
+        0
+      ],
+      [
+        1.1,
+        5.0,
+        1.8
+      ]
+    ],
+    "location": "north aisle",
+    "actor_nominal_xy_m": [
+      0.8,
+      2.8
+    ],
+    "active": false
+  },
+  "planning_envelope": {
+    "turn_radius_m": 0.55,
+    "tracking_allowance_m": 0.3
+  },
+  "mapping": {
+    "status": "unmapped",
+    "source_topic": "/scan",
+    "sensor_frame": "lidar_link",
+    "map_goals_calibrated": false
+  }
+}

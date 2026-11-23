@@ -1,0 +1,10 @@
+{
+  "robot_spawn": {
+    "position": [
+      -6,
+      -3.2,
+      0
+    ],
+    "yaw_deg": 90
+  }
+}

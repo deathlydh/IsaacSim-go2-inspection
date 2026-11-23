@@ -1,0 +1,54 @@
+{
+  "run_id": "verification",
+  "capture_resolution_px": [
+    1280,
+    720
+  ],
+  "evidence_dir": "../../reports/factory_v2/verification",
+  "stops": [
+    {
+      "id": "pump",
+      "world_xyz_m": [
+        5.04961,
+        2.77963,
+        0.30658
+      ],
+      "world_yaw_deg": 3.408,
+      "world_camera_xyz_m": [
+        5.3765,
+        2.79907,
+        0.34699
+      ],
+      "world_camera_forward": [
+        0.998201,
+        0.059444,
+        -0.007826
+      ],
+      "lens_to_face_plane_m": 1.2935,
+      "capture_id": "701415427b0141d89e412f7b31159920",
+      "image": "front_pump.png"
+    },
+    {
+      "id": "vent",
+      "world_xyz_m": [
+        5.27475,
+        -2.57455,
+        0.30565
+      ],
+      "world_yaw_deg": 6.728,
+      "world_camera_xyz_m": [
+        5.59997,
+        -2.53553,
+        0.34544
+      ],
+      "world_camera_forward": [
+        0.993067,
+        0.117151,
+        -0.0097
+      ],
+      "lens_to_face_plane_m": 1.07,
+      "capture_id": "85badc175ed346eea529fcf0ac19146d",
+      "image": "front_vent.png"
+    }
+  ]
+}

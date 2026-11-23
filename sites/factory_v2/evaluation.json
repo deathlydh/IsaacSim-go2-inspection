@@ -1,0 +1,15 @@
+{
+  "purpose": "Simulated reference only. Conditional values for the test bench.",
+  "normal": {
+    "TI101": 60,
+    "GD102": 4,
+    "RH201": 47,
+    "CD202": 685
+  },
+  "deviation": {
+    "TI101": 60,
+    "GD102": 28,
+    "RH201": 47,
+    "CD202": 685
+  }
+}
