@@ -16,7 +16,7 @@ from inspection.geometry import Clearance, intersects_box
 def check_scene(root, name):
     profile_path = root / "sites/factory_v2/site.json"
     profile = json.loads(profile_path.read_text(encoding="utf-8"))
-    assert profile["kind"] == "isaac_scene_review" and profile["schema_version"] == 2
+    assert profile["kind"] == "isaac_scene_review" and profile["schema_version"] == 3
     assert (profile_path.parent / profile["scene"]).resolve() == root / "scenes/factory_v2.usda"
     stage = Usd.Stage.Open(str(root / f"scenes/{name}.usda"))
     assert stage and UsdGeom.GetStageUpAxis(stage) == "Z" and UsdGeom.GetStageMetersPerUnit(stage) == 1
@@ -27,7 +27,7 @@ def check_scene(root, name):
         files = {Path(layer.realPath).resolve() for layer in stage.GetUsedLayers()
                  if layer.realPath and layer != stage.GetRootLayer()}
         expected = set(assets.glob("*/*.usdc"))
-        assert len(expected) == 3 and files == expected, (files, expected)
+        assert len(expected) == 5 and files == expected, (files, expected)
         for shader in (UsdShade.Shader(p) for p in stage.Traverse() if p.GetTypeName() == "Shader"):
             for prop in shader.GetInputs():
                 attr = prop.GetAttr()
@@ -36,10 +36,33 @@ def check_scene(root, name):
     return stage, profile
 
 
+def check_corner_and_markings(stage):
+    bounds = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default", "render"])
+
+    def box(path):
+        prim = stage.GetPrimAtPath("/World/" + path)
+        assert prim, path
+        return bounds.ComputeWorldBound(prim).ComputeAlignedRange()
+
+    front = box("Structure/ElectricalEast")
+    return_wall = box("Structure/ElectricalEnd")
+    assert math.isclose(front.GetMax()[0], return_wall.GetMin()[0], abs_tol=1e-6)
+    assert math.isclose(front.GetMin()[1], return_wall.GetMin()[1], abs_tol=1e-6)
+    assert math.isclose(front.GetMin()[2], return_wall.GetMin()[2], abs_tol=1e-6)
+
+    floor = box("Structure/Floor").GetMax()[2]
+    seams = max(box(f"FloorDetail/Seam{axis}{i}").GetMax()[2] for axis in "XY" for i in range(5))
+    layers = [box(f"Markings/{name}").GetMin()[2] for name in
+              ("LaneMain", "LaneElectrical", "LaneSouth", "P03_Border", "ArrowMain")]
+    assert floor < seams < layers[0] and all(a < b for a, b in zip(layers, layers[1:]))
+    for number in range(20):
+        assert box(f"Fixtures/Diffuser{number}").GetMin()[2] < box(f"Fixtures/Housing{number}").GetMin()[2]
+
+
 def route_checks(stage, profile):
     obstacles, excluded = stage_obstacles(stage)
     assert {item["path"] for item in excluded} == {"/World/Structure/Floor", "/World/Structure/DockHeader"}
-    assert all(item["box"][0][2] < .51 < item["box"][1][2] for item in obstacles)
+    assert all(item["box"][0][2] <= .90 and item["box"][1][2] >= .08 for item in obstacles)
     budget = sum(profile["planning_envelope"][k] for k in ("turn_radius_m", "tracking_allowance_m"))
     clearance = Clearance(obstacles, budget, profile["interior_bounds_xy_m"])
     points = profile["world_waypoints"]
@@ -73,30 +96,54 @@ def route_checks(stage, profile):
     return summary
 
 
+def sightline_intersects(start, end, bounds):
+    near, far = 0.0, 1.0
+    for a, b, lo, hi in zip(start, end, *bounds):
+        if abs(b - a) < 1e-9:
+            if a < lo or a > hi:
+                return False
+            continue
+        t1, t2 = sorted(((lo - a) / (b - a), (hi - a) / (b - a)))
+        near, far = max(near, t1), min(far, t2)
+        if near > far:
+            return False
+    return True
+
+
 def check_instruments(stage, profile, blockout):
+    obstacles, _ = stage_obstacles(stage)
     groups = profile["stations"]
     assert len({s["id"] for s in groups}) == len(groups) == 16
     assert all(sum(s["zone"] == z for s in groups) == 4 for z in profile["zones"])
     equipped = [s for s in groups if s["status"] == "equipped"]
-    assert len(equipped) >= 6 and {s["zone"] for s in equipped} == set(profile["zones"])
+    assert len(equipped) == 16 and {s["zone"] for s in equipped} == set(profile["zones"])
     types = {"temperature", "gas", "humidity", "carbon_dioxide"}
     instruments = {x["id"]: x for x in profile["instruments"]}
-    assert len(instruments) == 4 * len(equipped)
+    assert len(instruments) == len(profile["instruments"])
+    assert sum(item["required"] for item in instruments.values()) == 64
+    assert len(instruments) == 72
+    extra_kinds = {"discharge_pressure", "suction_vacuum", "tank_level",
+                   "filter_differential_pressure", "current", "flow",
+                   "voltage_frequency", "platform_weight"}
+    assert {item["kind"] for item in instruments.values() if not item["required"]} == extra_kinds
+    assert set(instruments) == {key for station in groups for key in station["instrument_ids"]}
+    assert {s["id"] for s in groups} <= set(profile["review_walk"])
     for station in groups:
         pose = station["nominal_stop_world"]
         assert profile["world_waypoints"][station["id"]] == [pose["x"], pose["y"]]
         panel = stage.GetPrimAtPath(station["panel_prim"])
         assert panel and stage.GetPrimAtPath(panel.GetPath().AppendChild("Backboard")).HasAPI(UsdPhysics.CollisionAPI)
         assert "value" not in station and "truth" not in station
-        if station["status"] == "planned" or blockout:
+        if blockout:
             assert stage.GetPrimAtPath(panel.GetPath().AppendChild("Blank"))
             continue
         devices = [instruments[ident] for ident in station["instrument_ids"]]
-        assert {i["kind"] for i in devices} == types
+        assert {i["kind"] for i in devices if i["required"]} == types
         fwd = station["camera"]["world_look_direction"]
         for item in devices:
             assert item["station_id"] == station["id"] and "value" not in item and "truth" not in item
-            assert stage.GetPrimAtPath(item["prim"] + "/Body")
+            assert item["capture_pose_id"] == station["capture_pose_id"]
+            assert stage.GetPrimAtPath(item["prim"] + ("/Body" if item["required"] else "/Case"))
             assert stage.GetPrimAtPath(item["prim"] + "/ID")
             xf = UsdGeom.Xformable(stage.GetPrimAtPath(item["prim"]))
             centre = xf.ComputeLocalToWorldTransform(Usd.TimeCode.Default()).ExtractTranslation()
@@ -106,7 +153,16 @@ def check_instruments(stage, profile, blockout):
             side = abs(-dx*fwd[1] + dy*fwd[0])
             assert abs(depth - station["camera"]["nominal_face_distance_m"]) < .001
             assert (side + .19 + .14) * 864.4 / depth < 640
-            assert (abs(centre[2] - .35) + .24 + .08) * 864.4 / depth < 360
+            vertical = .24 if item["required"] else .20 if item["kind"] == "tank_level" else .185
+            assert (abs(centre[2] - .35) + vertical) * 864.4 / depth < 360
+            lens = (pose["x"] + .32715*fwd[0], pose["y"] + .32715*fwd[1], .35)
+            other_colliders = (o for o in obstacles if not o["path"].startswith(station["panel_prim"] + "/"))
+            margin = .155 if item["required"] else .10
+            edge_points = [(centre[0] - offset*fwd[1], centre[1] + offset*fwd[0], centre[2])
+                           for offset in (-margin, 0, margin)]
+            covered = [o["path"] for o in other_colliders
+                       if any(sightline_intersects(lens, edge, o["box"]) for edge in edge_points)]
+            assert not covered, (item["id"], covered)
     world = stage.GetDefaultPrim()
     assert world.GetVariantSet("lighting").GetVariantNames() == ["challenging", "normal"]
     if not blockout:
@@ -122,4 +178,11 @@ if __name__ == "__main__":
     options = parser.parse_args()
     stage, profile = check_scene(options.root.resolve(), "factory_v2_blockout" if options.blockout else "factory_v2")
     print(json.dumps(route_checks(stage, profile), indent=2))
+    check_corner_and_markings(stage)
     check_instruments(stage, profile, options.blockout)
+    expected = {item["id"] for item in profile["instruments"]}
+    evaluation_path = options.root / "sites/factory_v2/evaluation.json"
+    values = json.loads(evaluation_path.read_text(encoding="utf-8"))
+    assert set(values["normal"]) == set(values["deviation"]) == expected
+    assert all(values["normal"][ident] != values["deviation"][ident]
+               for ident in ("P02B", "P02K", "P02F", "P04L", "V02D", "E03A", "E03M", "R02W"))

@@ -1,0 +1,513 @@
+{
+  "run_id": "polished_verification",
+  "capture_resolution_px": [
+    1280,
+    720
+  ],
+  "frame": "world",
+  "yaw_convention": "degrees CCW from +X",
+  "evidence_dir": "../../reports/factory_v2/polished_verification",
+  "stops": [
+    {
+      "id": "R01",
+      "world_xyz_m": [
+        -14.02756,
+        -8.30804,
+        0.30616
+      ],
+      "world_yaw_deg": -172.1377,
+      "world_camera_xyz_m": [
+        -14.35194,
+        -8.35326,
+        0.3463
+      ],
+      "world_camera_forward": [
+        -0.990563,
+        -0.136787,
+        -0.008618
+      ],
+      "lens_to_face_plane_m": 1.9681,
+      "capture_id": "9053ff85311d4593abe23e1c5f7fe0f2",
+      "image": "front_R01.png",
+      "visible_instrument_ids": [
+        "R01T",
+        "R01G",
+        "R01H",
+        "R01C"
+      ]
+    },
+    {
+      "id": "R02",
+      "world_xyz_m": [
+        -14.03092,
+        -5.40043,
+        0.30733
+      ],
+      "world_yaw_deg": -174.0186,
+      "world_camera_xyz_m": [
+        -14.35654,
+        -5.43485,
+        0.34804
+      ],
+      "world_camera_forward": [
+        -0.994532,
+        -0.104204,
+        -0.006912
+      ],
+      "lens_to_face_plane_m": 1.9635,
+      "capture_id": "bca568c970e9421eb6e8413ea9ce0932",
+      "image": "front_R02.png",
+      "visible_instrument_ids": [
+        "R02T",
+        "R02G",
+        "R02H",
+        "R02C",
+        "R02W"
+      ]
+    },
+    {
+      "id": "R03",
+      "world_xyz_m": [
+        -14.00564,
+        -2.51861,
+        0.32497
+      ],
+      "world_yaw_deg": -177.7677,
+      "world_camera_xyz_m": [
+        -14.3322,
+        -2.53227,
+        0.37021
+      ],
+      "world_camera_forward": [
+        -0.999217,
+        -0.03895,
+        0.006989
+      ],
+      "lens_to_face_plane_m": 1.9878,
+      "capture_id": "360da2fd544a4e0e9edbe1cd8acb7be4",
+      "image": "front_R03.png",
+      "visible_instrument_ids": [
+        "R03T",
+        "R03G",
+        "R03H",
+        "R03C"
+      ]
+    },
+    {
+      "id": "R04",
+      "world_xyz_m": [
+        -14.025,
+        0.03911,
+        0.30718
+      ],
+      "world_yaw_deg": -174.2812,
+      "world_camera_xyz_m": [
+        -14.35075,
+        0.00607,
+        0.34802
+      ],
+      "world_camera_forward": [
+        -0.995002,
+        -0.099645,
+        -0.006492
+      ],
+      "lens_to_face_plane_m": 1.9692,
+      "capture_id": "2c616fcb88584838849af7f666ad3240",
+      "image": "front_R04.png",
+      "visible_instrument_ids": [
+        "R04T",
+        "R04G",
+        "R04H",
+        "R04C"
+      ]
+    },
+    {
+      "id": "E02",
+      "world_xyz_m": [
+        -6.48447,
+        7.00496,
+        0.30677
+      ],
+      "world_yaw_deg": 95.6225,
+      "world_camera_xyz_m": [
+        -6.517,
+        7.3308,
+        0.34734
+      ],
+      "world_camera_forward": [
+        -0.097971,
+        0.995162,
+        -0.007342
+      ],
+      "lens_to_face_plane_m": 1.9392,
+      "capture_id": "3caf70298cdd4447a7a7e491dbb5bf31",
+      "image": "front_E02.png",
+      "visible_instrument_ids": [
+        "E02T",
+        "E02G",
+        "E02H",
+        "E02C"
+      ]
+    },
+    {
+      "id": "E01",
+      "world_xyz_m": [
+        -8.65142,
+        7.1761,
+        0.30281
+      ],
+      "world_yaw_deg": 94.4557,
+      "world_camera_xyz_m": [
+        -8.67745,
+        7.50264,
+        0.34235
+      ],
+      "world_camera_forward": [
+        -0.077685,
+        0.996923,
+        -0.010465
+      ],
+      "lens_to_face_plane_m": 1.7674,
+      "capture_id": "dfc551cd26494d3f88703564930959f3",
+      "image": "front_E01.png",
+      "visible_instrument_ids": [
+        "E01T",
+        "E01G",
+        "E01H",
+        "E01C"
+      ]
+    },
+    {
+      "id": "E03",
+      "world_xyz_m": [
+        -3.96714,
+        7.24493,
+        0.30575
+      ],
+      "world_yaw_deg": 97.7836,
+      "world_camera_xyz_m": [
+        -4.01209,
+        7.5693,
+        0.34627
+      ],
+      "world_camera_forward": [
+        -0.135427,
+        0.990759,
+        -0.007465
+      ],
+      "lens_to_face_plane_m": 1.7007,
+      "capture_id": "dbffe0738799447a8c78a081ea863100",
+      "image": "front_E03.png",
+      "visible_instrument_ids": [
+        "E03T",
+        "E03G",
+        "E03H",
+        "E03C",
+        "E03A",
+        "E03M"
+      ]
+    },
+    {
+      "id": "E04",
+      "world_xyz_m": [
+        -1.62278,
+        7.248,
+        0.30691
+      ],
+      "world_yaw_deg": 97.0802,
+      "world_camera_xyz_m": [
+        -1.66346,
+        7.57281,
+        0.34836
+      ],
+      "world_camera_forward": [
+        -0.123257,
+        0.992364,
+        -0.004641
+      ],
+      "lens_to_face_plane_m": 1.6972,
+      "capture_id": "2ea964e24f564eb49287bd05b1a43f1e",
+      "image": "front_E04.png",
+      "visible_instrument_ids": [
+        "E04T",
+        "E04G",
+        "E04H",
+        "E04C"
+      ]
+    },
+    {
+      "id": "P01",
+      "world_xyz_m": [
+        -2.98481,
+        3.69991,
+        0.30543
+      ],
+      "world_yaw_deg": -85.7237,
+      "world_camera_xyz_m": [
+        -2.95965,
+        3.3736,
+        0.34742
+      ],
+      "world_camera_forward": [
+        0.074565,
+        -0.997212,
+        -0.00297
+      ],
+      "lens_to_face_plane_m": 1.7736,
+      "capture_id": "3d0cc52ecdad44dbb5105510e90954da",
+      "image": "front_P01.png",
+      "visible_instrument_ids": [
+        "P01T",
+        "P01G",
+        "P01H",
+        "P01C"
+      ]
+    },
+    {
+      "id": "P02",
+      "world_xyz_m": [
+        -0.94418,
+        3.64811,
+        0.31935
+      ],
+      "world_yaw_deg": -89.7472,
+      "world_camera_xyz_m": [
+        -0.94202,
+        3.32082,
+        0.3612
+      ],
+      "world_camera_forward": [
+        0.004413,
+        -0.999984,
+        -0.003409
+      ],
+      "lens_to_face_plane_m": 1.7208,
+      "capture_id": "6ae5e6f9e05d4851a609797bbf58dd18",
+      "image": "front_P02.png",
+      "visible_instrument_ids": [
+        "P02T",
+        "P02G",
+        "P02H",
+        "P02C",
+        "P02B",
+        "P02K",
+        "P02F"
+      ]
+    },
+    {
+      "id": "P03",
+      "world_xyz_m": [
+        1.11682,
+        3.69546,
+        0.30181
+      ],
+      "world_yaw_deg": -85.6688,
+      "world_camera_xyz_m": [
+        1.14234,
+        3.36897,
+        0.34207
+      ],
+      "world_camera_forward": [
+        0.07552,
+        -0.99711,
+        -0.008242
+      ],
+      "lens_to_face_plane_m": 1.769,
+      "capture_id": "867256a50a3c4b30b32a7b402c5e95df",
+      "image": "front_P03.png",
+      "visible_instrument_ids": [
+        "P03T",
+        "P03G",
+        "P03H",
+        "P03C"
+      ]
+    },
+    {
+      "id": "P04",
+      "world_xyz_m": [
+        3.12238,
+        3.70496,
+        0.30321
+      ],
+      "world_yaw_deg": -85.8625,
+      "world_camera_xyz_m": [
+        3.14641,
+        3.37814,
+        0.3418
+      ],
+      "world_camera_forward": [
+        0.072143,
+        -0.997305,
+        -0.013365
+      ],
+      "lens_to_face_plane_m": 1.7781,
+      "capture_id": "97246138d4654266bc5091c433ac9959",
+      "image": "front_P04.png",
+      "visible_instrument_ids": [
+        "P04T",
+        "P04G",
+        "P04H",
+        "P04C",
+        "P04L"
+      ]
+    },
+    {
+      "id": "V01",
+      "world_xyz_m": [
+        13.33383,
+        5.56864,
+        0.30473
+      ],
+      "world_yaw_deg": 4.2627,
+      "world_camera_xyz_m": [
+        13.66063,
+        5.59364,
+        0.34277
+      ],
+      "world_camera_forward": [
+        0.997121,
+        0.074322,
+        -0.015054
+      ],
+      "lens_to_face_plane_m": 1.7694,
+      "capture_id": "3735fad574c04aa7852d06468b82b6ae",
+      "image": "front_V01.png",
+      "visible_instrument_ids": [
+        "V01T",
+        "V01G",
+        "V01H",
+        "V01C"
+      ]
+    },
+    {
+      "id": "V02",
+      "world_xyz_m": [
+        13.37302,
+        2.48136,
+        0.30732
+      ],
+      "world_yaw_deg": 7.2655,
+      "world_camera_xyz_m": [
+        13.69765,
+        2.523,
+        0.34918
+      ],
+      "world_camera_forward": [
+        0.991965,
+        0.126466,
+        -0.003414
+      ],
+      "lens_to_face_plane_m": 1.7323,
+      "capture_id": "e4662de5e9a24c948f9dee61ead09b08",
+      "image": "front_V02.png",
+      "visible_instrument_ids": [
+        "V02T",
+        "V02G",
+        "V02H",
+        "V02C",
+        "V02D"
+      ]
+    },
+    {
+      "id": "V03",
+      "world_xyz_m": [
+        13.36395,
+        -0.90611,
+        0.30692
+      ],
+      "world_yaw_deg": 7.4736,
+      "world_camera_xyz_m": [
+        13.68823,
+        -0.86312,
+        0.35012
+      ],
+      "world_camera_forward": [
+        0.991505,
+        0.130069,
+        0.00072
+      ],
+      "lens_to_face_plane_m": 1.7418,
+      "capture_id": "1649305452944c74ba75f328abaa0285",
+      "image": "front_V03.png",
+      "visible_instrument_ids": [
+        "V03T",
+        "V03G",
+        "V03H",
+        "V03C"
+      ]
+    },
+    {
+      "id": "V04",
+      "world_xyz_m": [
+        13.37295,
+        -4.60056,
+        0.30931
+      ],
+      "world_yaw_deg": 6.7449,
+      "world_camera_xyz_m": [
+        13.69802,
+        -4.56215,
+        0.3509
+      ],
+      "world_camera_forward": [
+        0.99307,
+        0.117448,
+        -0.004207
+      ],
+      "lens_to_face_plane_m": 1.732,
+      "capture_id": "130fa03e72dd4594b6b41cc38f015d36",
+      "image": "front_V04.png",
+      "visible_instrument_ids": [
+        "V04T",
+        "V04G",
+        "V04H",
+        "V04C"
+      ]
+    }
+  ],
+  "supplemental_frames": [
+    {
+      "station_id": "E03",
+      "waypoint_world": {
+        "position": [
+          -3.9,
+          7.0,
+          0
+        ],
+        "yaw_deg": 90
+      },
+      "camera_world_xyz_m": [
+        -3.9341539122475986,
+        7.305781629709442,
+        0.34840799045055637
+      ],
+      "image": "framing_E03/front_E03_framing_E03.png",
+      "visible_instrument_ids": [
+        "E03A",
+        "E03M"
+      ],
+      "method": "stationary FrontCamera replay with checked approach from live station pose"
+    },
+    {
+      "station_id": "P04",
+      "waypoint_world": {
+        "position": [
+          3.25,
+          3.96,
+          0
+        ],
+        "yaw_deg": -90
+      },
+      "camera_world_xyz_m": [
+        3.284504832199498,
+        3.6541526629999455,
+        0.3482902254088094
+      ],
+      "image": "framing_P04/front_P04_framing_P04.png",
+      "visible_instrument_ids": [
+        "P04L"
+      ],
+      "method": "stationary FrontCamera replay with checked approach from live station pose"
+    }
+  ]
+}

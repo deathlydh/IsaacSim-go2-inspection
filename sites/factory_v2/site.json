@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "kind": "isaac_scene_review",
   "site_id": "factory_v2",
   "scene": "../../scenes/factory_v2.usda",
@@ -67,10 +67,6 @@
       -12,
       -8.3
     ],
-    "receiving_turn": [
-      -12,
-      -5.4
-    ],
     "receiving_north": [
       -12,
       1.8
@@ -81,19 +77,23 @@
     ],
     "west_split": [
       -6.5,
-      3.48
+      3.78
     ],
     "electrical_door": [
       -6.5,
       5.9
     ],
+    "electrical_cross": [
+      -6.5,
+      7.12
+    ],
     "east_join": [
       8,
-      3.48
+      3.78
     ],
     "air_crossover": [
-      13.55,
-      3.48
+      13.25,
+      3.78
     ],
     "south_east": [
       8,
@@ -104,95 +104,126 @@
       -4.5
     ],
     "R01": [
-      -14.44,
+      -14.14,
       -8.3
     ],
     "R02": [
-      -14.44,
+      -14.14,
       -5.4
     ],
     "R03": [
-      -14.44,
+      -14.14,
       -2.5
     ],
     "R04": [
-      -14.44,
-      0.55
+      -14.14,
+      0.04
     ],
     "E01": [
       -8.8,
-      7.39
+      7.12
     ],
     "E02": [
       -6.5,
-      7.39
+      7.12
     ],
     "E03": [
       -3.9,
-      7.39
+      7.12
     ],
     "E04": [
       -1.55,
-      7.39
+      7.12
     ],
     "P01": [
       -2.85,
-      3.48
+      3.78
     ],
     "P02": [
       -0.85,
-      3.48
+      3.78
     ],
     "P03": [
       1.25,
-      3.48
+      3.78
     ],
     "P04": [
       3.25,
-      3.48
+      3.78
     ],
     "V01": [
-      13.55,
+      13.25,
       5.7
     ],
     "V02": [
-      13.55,
+      13.25,
       2.4
     ],
     "V03": [
-      13.55,
+      13.25,
       -1.0
     ],
     "V04": [
-      13.55,
-      -5.1
+      13.25,
+      -4.68
+    ],
+    "R01_lane": [
+      -12,
+      -8.3
+    ],
+    "R02_lane": [
+      -12,
+      -5.4
+    ],
+    "R03_lane": [
+      -12,
+      -2.5
+    ],
+    "R04_lane": [
+      -12,
+      0.04
     ]
   },
   "routes": {
     "primary": [
       "parking",
-      "receiving_turn",
+      "R01",
+      "R01_lane",
+      "R02_lane",
       "R02",
-      "receiving_turn",
+      "R02_lane",
+      "R03_lane",
+      "R03",
+      "R03_lane",
+      "R04_lane",
+      "R04",
+      "R04_lane",
       "receiving_north",
       "blind_corner",
       "west_split",
       "electrical_door",
       "E02",
+      "E01",
+      "E03",
+      "E04",
+      "electrical_cross",
       "electrical_door",
       "west_split",
       "P01",
+      "P02",
       "P03",
+      "P04",
       "east_join",
       "air_crossover",
       "V01",
+      "V02",
       "V03",
+      "V04",
       "air_crossover",
       "east_join",
       "west_split",
       "blind_corner",
       "receiving_north",
-      "receiving_turn",
       "parking"
     ],
     "bypass": [
@@ -205,22 +236,38 @@
   },
   "review_walk": [
     "parking",
-    "receiving_turn",
+    "R01",
+    "R01_lane",
+    "R02_lane",
     "R02",
-    "receiving_turn",
+    "R02_lane",
+    "R03_lane",
+    "R03",
+    "R03_lane",
+    "R04_lane",
+    "R04",
+    "R04_lane",
     "receiving_north",
     "blind_corner",
     "west_split",
     "electrical_door",
     "E02",
+    "E01",
+    "E03",
+    "E04",
+    "electrical_cross",
     "electrical_door",
     "west_split",
     "P01",
+    "P02",
     "P03",
+    "P04",
     "east_join",
     "air_crossover",
     "V01",
+    "V02",
     "V03",
+    "V04",
     "air_crossover",
     "east_join",
     "south_east",
@@ -229,14 +276,16 @@
     "west_split",
     "blind_corner",
     "receiving_north",
-    "receiving_turn",
     "parking"
   ],
   "scan_waypoints": [
     "receiving_north",
     "electrical_door",
     "west_split",
-    "south_east"
+    "south_east",
+    "P02",
+    "P04",
+    "V02"
   ],
   "review_views": [
     "Plan",
@@ -254,7 +303,7 @@
     {
       "id": "R01",
       "zone": "receiving",
-      "status": "planned",
+      "status": "equipped",
       "mount": "Dock end wall stand",
       "panel_prim": "/World/Stations/R01",
       "panel_size_m": [
@@ -262,6 +311,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "R01",
       "footprint_size_m": [
         1.15,
         1.15
@@ -277,7 +327,7 @@
         0
       ],
       "nominal_stop_world": {
-        "x": -14.44,
+        "x": -14.14,
         "y": -8.3,
         "yaw_deg": 180
       },
@@ -291,9 +341,14 @@
           0,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.853
       },
-      "instrument_ids": []
+      "instrument_ids": [
+        "R01T",
+        "R01G",
+        "R01H",
+        "R01C"
+      ]
     },
     {
       "id": "R02",
@@ -306,6 +361,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "R02",
       "footprint_size_m": [
         1.15,
         1.15
@@ -321,7 +377,7 @@
         0
       ],
       "nominal_stop_world": {
-        "x": -14.44,
+        "x": -14.14,
         "y": -5.4,
         "yaw_deg": 180
       },
@@ -335,19 +391,20 @@
           0,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.853
       },
       "instrument_ids": [
         "R02T",
         "R02G",
         "R02H",
-        "R02C"
+        "R02C",
+        "R02W"
       ]
     },
     {
       "id": "R03",
       "zone": "receiving",
-      "status": "planned",
+      "status": "equipped",
       "mount": "Rack inspection pillar",
       "panel_prim": "/World/Stations/R03",
       "panel_size_m": [
@@ -355,6 +412,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "R03",
       "footprint_size_m": [
         1.15,
         1.15
@@ -370,7 +428,7 @@
         0
       ],
       "nominal_stop_world": {
-        "x": -14.44,
+        "x": -14.14,
         "y": -2.5,
         "yaw_deg": 180
       },
@@ -384,14 +442,19 @@
           0,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.853
       },
-      "instrument_ids": []
+      "instrument_ids": [
+        "R03T",
+        "R03G",
+        "R03H",
+        "R03C"
+      ]
     },
     {
       "id": "R04",
       "zone": "receiving",
-      "status": "planned",
+      "status": "equipped",
       "mount": "Dispatch bench end frame",
       "panel_prim": "/World/Stations/R04",
       "panel_size_m": [
@@ -399,13 +462,14 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "R04",
       "footprint_size_m": [
         1.15,
         1.15
       ],
       "world_face_center_m": [
         -16.32,
-        0.55,
+        0.04,
         0.5
       ],
       "world_face_normal": [
@@ -414,13 +478,13 @@
         0
       ],
       "nominal_stop_world": {
-        "x": -14.44,
-        "y": 0.55,
+        "x": -14.14,
+        "y": 0.04,
         "yaw_deg": 180
       },
       "approach_and_exit_world_xy": [
         -12,
-        0.55
+        0.04
       ],
       "camera": {
         "world_look_direction": [
@@ -428,14 +492,19 @@
           0,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.853
       },
-      "instrument_ids": []
+      "instrument_ids": [
+        "R04T",
+        "R04G",
+        "R04H",
+        "R04C"
+      ]
     },
     {
       "id": "E01",
       "zone": "electrical",
-      "status": "planned",
+      "status": "equipped",
       "mount": "Switchboard lineup plinth A",
       "panel_prim": "/World/Stations/E01",
       "panel_size_m": [
@@ -443,6 +512,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "E01",
       "footprint_size_m": [
         1.15,
         1.15
@@ -459,12 +529,12 @@
       ],
       "nominal_stop_world": {
         "x": -8.8,
-        "y": 7.39,
+        "y": 7.12,
         "yaw_deg": 90
       },
       "approach_and_exit_world_xy": [
         -6.5,
-        7.39
+        7.12
       ],
       "camera": {
         "world_look_direction": [
@@ -472,9 +542,14 @@
           1,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.823
       },
-      "instrument_ids": []
+      "instrument_ids": [
+        "E01T",
+        "E01G",
+        "E01H",
+        "E01C"
+      ]
     },
     {
       "id": "E02",
@@ -487,6 +562,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "E02",
       "footprint_size_m": [
         1.15,
         1.15
@@ -503,7 +579,7 @@
       ],
       "nominal_stop_world": {
         "x": -6.5,
-        "y": 7.39,
+        "y": 7.12,
         "yaw_deg": 90
       },
       "approach_and_exit_world_xy": [
@@ -516,7 +592,7 @@
           1,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.823
       },
       "instrument_ids": [
         "E02T",
@@ -528,7 +604,7 @@
     {
       "id": "E03",
       "zone": "electrical",
-      "status": "planned",
+      "status": "equipped",
       "mount": "Switchboard lineup plinth C",
       "panel_prim": "/World/Stations/E03",
       "panel_size_m": [
@@ -536,6 +612,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "E03",
       "footprint_size_m": [
         1.15,
         1.15
@@ -552,12 +629,12 @@
       ],
       "nominal_stop_world": {
         "x": -3.9,
-        "y": 7.39,
+        "y": 7.12,
         "yaw_deg": 90
       },
       "approach_and_exit_world_xy": [
         -6.5,
-        7.39
+        7.12
       ],
       "camera": {
         "world_look_direction": [
@@ -565,14 +642,21 @@
           1,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.823
       },
-      "instrument_ids": []
+      "instrument_ids": [
+        "E03T",
+        "E03G",
+        "E03H",
+        "E03C",
+        "E03A",
+        "E03M"
+      ]
     },
     {
       "id": "E04",
       "zone": "electrical",
-      "status": "planned",
+      "status": "equipped",
       "mount": "Service bench end frame",
       "panel_prim": "/World/Stations/E04",
       "panel_size_m": [
@@ -580,6 +664,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "E04",
       "footprint_size_m": [
         1.15,
         1.15
@@ -596,12 +681,12 @@
       ],
       "nominal_stop_world": {
         "x": -1.55,
-        "y": 7.39,
+        "y": 7.12,
         "yaw_deg": 90
       },
       "approach_and_exit_world_xy": [
         -6.5,
-        7.39
+        7.12
       ],
       "camera": {
         "world_look_direction": [
@@ -609,9 +694,14 @@
           1,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.823
       },
-      "instrument_ids": []
+      "instrument_ids": [
+        "E04T",
+        "E04G",
+        "E04H",
+        "E04C"
+      ]
     },
     {
       "id": "P01",
@@ -624,6 +714,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "P01",
       "footprint_size_m": [
         1.15,
         1.15
@@ -640,12 +731,12 @@
       ],
       "nominal_stop_world": {
         "x": -2.85,
-        "y": 3.48,
+        "y": 3.78,
         "yaw_deg": -90
       },
       "approach_and_exit_world_xy": [
         -3.85,
-        3.48
+        3.78
       ],
       "camera": {
         "world_look_direction": [
@@ -653,7 +744,7 @@
           -1,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.853
       },
       "instrument_ids": [
         "P01T",
@@ -665,7 +756,7 @@
     {
       "id": "P02",
       "zone": "water",
-      "status": "planned",
+      "status": "equipped",
       "mount": "Pump A discharge manifold interface",
       "panel_prim": "/World/Stations/P02",
       "panel_size_m": [
@@ -673,6 +764,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "P02",
       "footprint_size_m": [
         1.15,
         1.15
@@ -689,12 +781,12 @@
       ],
       "nominal_stop_world": {
         "x": -0.85,
-        "y": 3.48,
+        "y": 3.78,
         "yaw_deg": -90
       },
       "approach_and_exit_world_xy": [
         -1.85,
-        3.48
+        3.78
       ],
       "camera": {
         "world_look_direction": [
@@ -702,9 +794,17 @@
           -1,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.853
       },
-      "instrument_ids": []
+      "instrument_ids": [
+        "P02T",
+        "P02G",
+        "P02H",
+        "P02C",
+        "P02B",
+        "P02K",
+        "P02F"
+      ]
     },
     {
       "id": "P03",
@@ -717,6 +817,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "P03",
       "footprint_size_m": [
         1.15,
         1.15
@@ -733,12 +834,12 @@
       ],
       "nominal_stop_world": {
         "x": 1.25,
-        "y": 3.48,
+        "y": 3.78,
         "yaw_deg": -90
       },
       "approach_and_exit_world_xy": [
         0.25,
-        3.48
+        3.78
       ],
       "camera": {
         "world_look_direction": [
@@ -746,7 +847,7 @@
           -1,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.853
       },
       "instrument_ids": [
         "P03T",
@@ -758,7 +859,7 @@
     {
       "id": "P04",
       "zone": "water",
-      "status": "planned",
+      "status": "equipped",
       "mount": "Water storage skid return header",
       "panel_prim": "/World/Stations/P04",
       "panel_size_m": [
@@ -766,6 +867,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "P04",
       "footprint_size_m": [
         1.15,
         1.15
@@ -782,12 +884,12 @@
       ],
       "nominal_stop_world": {
         "x": 3.25,
-        "y": 3.48,
+        "y": 3.78,
         "yaw_deg": -90
       },
       "approach_and_exit_world_xy": [
         2.25,
-        3.48
+        3.78
       ],
       "camera": {
         "world_look_direction": [
@@ -795,9 +897,15 @@
           -1,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.853
       },
-      "instrument_ids": []
+      "instrument_ids": [
+        "P04T",
+        "P04G",
+        "P04H",
+        "P04C",
+        "P04L"
+      ]
     },
     {
       "id": "V01",
@@ -810,6 +918,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "V01",
       "footprint_size_m": [
         1.15,
         1.15
@@ -825,7 +934,7 @@
         0
       ],
       "nominal_stop_world": {
-        "x": 13.55,
+        "x": 13.25,
         "y": 5.7,
         "yaw_deg": 0
       },
@@ -839,7 +948,7 @@
           0,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.853
       },
       "instrument_ids": [
         "V01T",
@@ -851,7 +960,7 @@
     {
       "id": "V02",
       "zone": "air",
-      "status": "planned",
+      "status": "equipped",
       "mount": "Filter service door frame",
       "panel_prim": "/World/Stations/V02",
       "panel_size_m": [
@@ -859,6 +968,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "V02",
       "footprint_size_m": [
         1.15,
         1.15
@@ -874,7 +984,7 @@
         0
       ],
       "nominal_stop_world": {
-        "x": 13.55,
+        "x": 13.25,
         "y": 2.4,
         "yaw_deg": 0
       },
@@ -888,9 +998,15 @@
           0,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.853
       },
-      "instrument_ids": []
+      "instrument_ids": [
+        "V02T",
+        "V02G",
+        "V02H",
+        "V02C",
+        "V02D"
+      ]
     },
     {
       "id": "V03",
@@ -903,6 +1019,7 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "V03",
       "footprint_size_m": [
         1.15,
         1.15
@@ -918,7 +1035,7 @@
         0
       ],
       "nominal_stop_world": {
-        "x": 13.55,
+        "x": 13.25,
         "y": -1.0,
         "yaw_deg": 0
       },
@@ -932,7 +1049,7 @@
           0,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.853
       },
       "instrument_ids": [
         "V03T",
@@ -944,7 +1061,7 @@
     {
       "id": "V04",
       "zone": "air",
-      "status": "planned",
+      "status": "equipped",
       "mount": "Receiver drain panel bracket",
       "panel_prim": "/World/Stations/V04",
       "panel_size_m": [
@@ -952,13 +1069,14 @@
         1.68,
         0.95
       ],
+      "capture_pose_id": "V04",
       "footprint_size_m": [
         1.15,
         1.15
       ],
       "world_face_center_m": [
         15.43,
-        -5.1,
+        -4.68,
         0.5
       ],
       "world_face_normal": [
@@ -967,13 +1085,13 @@
         0
       ],
       "nominal_stop_world": {
-        "x": 13.55,
-        "y": -5.1,
+        "x": 13.25,
+        "y": -4.68,
         "yaw_deg": 0
       },
       "approach_and_exit_world_xy": [
         11.1,
-        -5.1
+        -4.68
       ],
       "camera": {
         "world_look_direction": [
@@ -981,18 +1099,86 @@
           0,
           0
         ],
-        "nominal_face_distance_m": 1.553
+        "nominal_face_distance_m": 1.853
       },
-      "instrument_ids": []
+      "instrument_ids": [
+        "V04T",
+        "V04G",
+        "V04H",
+        "V04C"
+      ]
     }
   ],
-  "verified_stops": "expanded_verified_stops.json",
+  "verified_stops": "polished_verified_stops.json",
   "instruments": [
+    {
+      "id": "R01T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "R01",
+      "required": true,
+      "capture_pose_id": "R01",
+      "prim": "/World/Stations/R01/R01T",
+      "world_face_center_m": [
+        -16.32,
+        -7.735,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "R01G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "R01",
+      "required": true,
+      "capture_pose_id": "R01",
+      "prim": "/World/Stations/R01/R01G",
+      "world_face_center_m": [
+        -16.32,
+        -8.115,
+        0.5
+      ]
+    },
+    {
+      "id": "R01H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "R01",
+      "required": true,
+      "capture_pose_id": "R01",
+      "prim": "/World/Stations/R01/R01H",
+      "world_face_center_m": [
+        -16.32,
+        -8.495,
+        0.5
+      ]
+    },
+    {
+      "id": "R01C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "R01",
+      "required": true,
+      "capture_pose_id": "R01",
+      "prim": "/World/Stations/R01/R01C",
+      "world_face_center_m": [
+        -16.32,
+        -8.875,
+        0.5
+      ]
+    },
     {
       "id": "R02T",
       "kind": "temperature",
       "unit": "°C",
       "station_id": "R02",
+      "required": true,
+      "capture_pose_id": "R02",
       "prim": "/World/Stations/R02/R02T",
       "world_face_center_m": [
         -16.32,
@@ -1010,6 +1196,8 @@
       "kind": "gas",
       "unit": "% LEL",
       "station_id": "R02",
+      "required": true,
+      "capture_pose_id": "R02",
       "prim": "/World/Stations/R02/R02G",
       "world_face_center_m": [
         -16.32,
@@ -1022,6 +1210,8 @@
       "kind": "humidity",
       "unit": "% RH",
       "station_id": "R02",
+      "required": true,
+      "capture_pose_id": "R02",
       "prim": "/World/Stations/R02/R02H",
       "world_face_center_m": [
         -16.32,
@@ -1034,6 +1224,8 @@
       "kind": "carbon_dioxide",
       "unit": "ppm",
       "station_id": "R02",
+      "required": true,
+      "capture_pose_id": "R02",
       "prim": "/World/Stations/R02/R02C",
       "world_face_center_m": [
         -16.32,
@@ -1042,10 +1234,195 @@
       ]
     },
     {
+      "id": "R03T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "R03",
+      "required": true,
+      "capture_pose_id": "R03",
+      "prim": "/World/Stations/R03/R03T",
+      "world_face_center_m": [
+        -16.32,
+        -1.935,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "R03G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "R03",
+      "required": true,
+      "capture_pose_id": "R03",
+      "prim": "/World/Stations/R03/R03G",
+      "world_face_center_m": [
+        -16.32,
+        -2.315,
+        0.5
+      ]
+    },
+    {
+      "id": "R03H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "R03",
+      "required": true,
+      "capture_pose_id": "R03",
+      "prim": "/World/Stations/R03/R03H",
+      "world_face_center_m": [
+        -16.32,
+        -2.695,
+        0.5
+      ]
+    },
+    {
+      "id": "R03C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "R03",
+      "required": true,
+      "capture_pose_id": "R03",
+      "prim": "/World/Stations/R03/R03C",
+      "world_face_center_m": [
+        -16.32,
+        -3.075,
+        0.5
+      ]
+    },
+    {
+      "id": "R04T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "R04",
+      "required": true,
+      "capture_pose_id": "R04",
+      "prim": "/World/Stations/R04/R04T",
+      "world_face_center_m": [
+        -16.32,
+        0.605,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "R04G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "R04",
+      "required": true,
+      "capture_pose_id": "R04",
+      "prim": "/World/Stations/R04/R04G",
+      "world_face_center_m": [
+        -16.32,
+        0.225,
+        0.5
+      ]
+    },
+    {
+      "id": "R04H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "R04",
+      "required": true,
+      "capture_pose_id": "R04",
+      "prim": "/World/Stations/R04/R04H",
+      "world_face_center_m": [
+        -16.32,
+        -0.155,
+        0.5
+      ]
+    },
+    {
+      "id": "R04C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "R04",
+      "required": true,
+      "capture_pose_id": "R04",
+      "prim": "/World/Stations/R04/R04C",
+      "world_face_center_m": [
+        -16.32,
+        -0.535,
+        0.5
+      ]
+    },
+    {
+      "id": "E01T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "E01",
+      "required": true,
+      "capture_pose_id": "E01",
+      "prim": "/World/Stations/E01/E01T",
+      "world_face_center_m": [
+        -8.235,
+        9.27,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "E01G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "E01",
+      "required": true,
+      "capture_pose_id": "E01",
+      "prim": "/World/Stations/E01/E01G",
+      "world_face_center_m": [
+        -8.615,
+        9.27,
+        0.5
+      ]
+    },
+    {
+      "id": "E01H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "E01",
+      "required": true,
+      "capture_pose_id": "E01",
+      "prim": "/World/Stations/E01/E01H",
+      "world_face_center_m": [
+        -8.995,
+        9.27,
+        0.5
+      ]
+    },
+    {
+      "id": "E01C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "E01",
+      "required": true,
+      "capture_pose_id": "E01",
+      "prim": "/World/Stations/E01/E01C",
+      "world_face_center_m": [
+        -9.375,
+        9.27,
+        0.5
+      ]
+    },
+    {
       "id": "E02T",
       "kind": "temperature",
       "unit": "°C",
       "station_id": "E02",
+      "required": true,
+      "capture_pose_id": "E02",
       "prim": "/World/Stations/E02/E02T",
       "world_face_center_m": [
         -5.935,
@@ -1063,6 +1440,8 @@
       "kind": "gas",
       "unit": "% LEL",
       "station_id": "E02",
+      "required": true,
+      "capture_pose_id": "E02",
       "prim": "/World/Stations/E02/E02G",
       "world_face_center_m": [
         -6.315,
@@ -1075,6 +1454,8 @@
       "kind": "humidity",
       "unit": "% RH",
       "station_id": "E02",
+      "required": true,
+      "capture_pose_id": "E02",
       "prim": "/World/Stations/E02/E02H",
       "world_face_center_m": [
         -6.695,
@@ -1087,9 +1468,133 @@
       "kind": "carbon_dioxide",
       "unit": "ppm",
       "station_id": "E02",
+      "required": true,
+      "capture_pose_id": "E02",
       "prim": "/World/Stations/E02/E02C",
       "world_face_center_m": [
         -7.075,
+        9.27,
+        0.5
+      ]
+    },
+    {
+      "id": "E03T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "E03",
+      "required": true,
+      "capture_pose_id": "E03",
+      "prim": "/World/Stations/E03/E03T",
+      "world_face_center_m": [
+        -3.335,
+        9.27,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "E03G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "E03",
+      "required": true,
+      "capture_pose_id": "E03",
+      "prim": "/World/Stations/E03/E03G",
+      "world_face_center_m": [
+        -3.715,
+        9.27,
+        0.5
+      ]
+    },
+    {
+      "id": "E03H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "E03",
+      "required": true,
+      "capture_pose_id": "E03",
+      "prim": "/World/Stations/E03/E03H",
+      "world_face_center_m": [
+        -4.095,
+        9.27,
+        0.5
+      ]
+    },
+    {
+      "id": "E03C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "E03",
+      "required": true,
+      "capture_pose_id": "E03",
+      "prim": "/World/Stations/E03/E03C",
+      "world_face_center_m": [
+        -4.475,
+        9.27,
+        0.5
+      ]
+    },
+    {
+      "id": "E04T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "E04",
+      "required": true,
+      "capture_pose_id": "E04",
+      "prim": "/World/Stations/E04/E04T",
+      "world_face_center_m": [
+        -0.985,
+        9.27,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "E04G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "E04",
+      "required": true,
+      "capture_pose_id": "E04",
+      "prim": "/World/Stations/E04/E04G",
+      "world_face_center_m": [
+        -1.365,
+        9.27,
+        0.5
+      ]
+    },
+    {
+      "id": "E04H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "E04",
+      "required": true,
+      "capture_pose_id": "E04",
+      "prim": "/World/Stations/E04/E04H",
+      "world_face_center_m": [
+        -1.745,
+        9.27,
+        0.5
+      ]
+    },
+    {
+      "id": "E04C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "E04",
+      "required": true,
+      "capture_pose_id": "E04",
+      "prim": "/World/Stations/E04/E04C",
+      "world_face_center_m": [
+        -2.125,
         9.27,
         0.5
       ]
@@ -1099,6 +1604,8 @@
       "kind": "temperature",
       "unit": "°C",
       "station_id": "P01",
+      "required": true,
+      "capture_pose_id": "P01",
       "prim": "/World/Stations/P01/P01T",
       "world_face_center_m": [
         -3.415,
@@ -1116,6 +1623,8 @@
       "kind": "gas",
       "unit": "% LEL",
       "station_id": "P01",
+      "required": true,
+      "capture_pose_id": "P01",
       "prim": "/World/Stations/P01/P01G",
       "world_face_center_m": [
         -3.035,
@@ -1128,6 +1637,8 @@
       "kind": "humidity",
       "unit": "% RH",
       "station_id": "P01",
+      "required": true,
+      "capture_pose_id": "P01",
       "prim": "/World/Stations/P01/P01H",
       "world_face_center_m": [
         -2.655,
@@ -1140,9 +1651,72 @@
       "kind": "carbon_dioxide",
       "unit": "ppm",
       "station_id": "P01",
+      "required": true,
+      "capture_pose_id": "P01",
       "prim": "/World/Stations/P01/P01C",
       "world_face_center_m": [
         -2.275,
+        1.6,
+        0.5
+      ]
+    },
+    {
+      "id": "P02T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "P02",
+      "required": true,
+      "capture_pose_id": "P02",
+      "prim": "/World/Stations/P02/P02T",
+      "world_face_center_m": [
+        -1.415,
+        1.6,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "P02G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "P02",
+      "required": true,
+      "capture_pose_id": "P02",
+      "prim": "/World/Stations/P02/P02G",
+      "world_face_center_m": [
+        -1.035,
+        1.6,
+        0.5
+      ]
+    },
+    {
+      "id": "P02H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "P02",
+      "required": true,
+      "capture_pose_id": "P02",
+      "prim": "/World/Stations/P02/P02H",
+      "world_face_center_m": [
+        -0.655,
+        1.6,
+        0.5
+      ]
+    },
+    {
+      "id": "P02C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "P02",
+      "required": true,
+      "capture_pose_id": "P02",
+      "prim": "/World/Stations/P02/P02C",
+      "world_face_center_m": [
+        -0.275,
         1.6,
         0.5
       ]
@@ -1152,6 +1726,8 @@
       "kind": "temperature",
       "unit": "°C",
       "station_id": "P03",
+      "required": true,
+      "capture_pose_id": "P03",
       "prim": "/World/Stations/P03/P03T",
       "world_face_center_m": [
         0.685,
@@ -1169,6 +1745,8 @@
       "kind": "gas",
       "unit": "% LEL",
       "station_id": "P03",
+      "required": true,
+      "capture_pose_id": "P03",
       "prim": "/World/Stations/P03/P03G",
       "world_face_center_m": [
         1.065,
@@ -1181,6 +1759,8 @@
       "kind": "humidity",
       "unit": "% RH",
       "station_id": "P03",
+      "required": true,
+      "capture_pose_id": "P03",
       "prim": "/World/Stations/P03/P03H",
       "world_face_center_m": [
         1.445,
@@ -1193,9 +1773,72 @@
       "kind": "carbon_dioxide",
       "unit": "ppm",
       "station_id": "P03",
+      "required": true,
+      "capture_pose_id": "P03",
       "prim": "/World/Stations/P03/P03C",
       "world_face_center_m": [
         1.825,
+        1.6,
+        0.5
+      ]
+    },
+    {
+      "id": "P04T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "P04",
+      "required": true,
+      "capture_pose_id": "P04",
+      "prim": "/World/Stations/P04/P04T",
+      "world_face_center_m": [
+        2.685,
+        1.6,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "P04G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "P04",
+      "required": true,
+      "capture_pose_id": "P04",
+      "prim": "/World/Stations/P04/P04G",
+      "world_face_center_m": [
+        3.065,
+        1.6,
+        0.5
+      ]
+    },
+    {
+      "id": "P04H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "P04",
+      "required": true,
+      "capture_pose_id": "P04",
+      "prim": "/World/Stations/P04/P04H",
+      "world_face_center_m": [
+        3.445,
+        1.6,
+        0.5
+      ]
+    },
+    {
+      "id": "P04C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "P04",
+      "required": true,
+      "capture_pose_id": "P04",
+      "prim": "/World/Stations/P04/P04C",
+      "world_face_center_m": [
+        3.825,
         1.6,
         0.5
       ]
@@ -1205,6 +1848,8 @@
       "kind": "temperature",
       "unit": "°C",
       "station_id": "V01",
+      "required": true,
+      "capture_pose_id": "V01",
       "prim": "/World/Stations/V01/V01T",
       "world_face_center_m": [
         15.43,
@@ -1222,6 +1867,8 @@
       "kind": "gas",
       "unit": "% LEL",
       "station_id": "V01",
+      "required": true,
+      "capture_pose_id": "V01",
       "prim": "/World/Stations/V01/V01G",
       "world_face_center_m": [
         15.43,
@@ -1234,6 +1881,8 @@
       "kind": "humidity",
       "unit": "% RH",
       "station_id": "V01",
+      "required": true,
+      "capture_pose_id": "V01",
       "prim": "/World/Stations/V01/V01H",
       "world_face_center_m": [
         15.43,
@@ -1246,6 +1895,8 @@
       "kind": "carbon_dioxide",
       "unit": "ppm",
       "station_id": "V01",
+      "required": true,
+      "capture_pose_id": "V01",
       "prim": "/World/Stations/V01/V01C",
       "world_face_center_m": [
         15.43,
@@ -1254,14 +1905,77 @@
       ]
     },
     {
+      "id": "V02T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "V02",
+      "required": true,
+      "capture_pose_id": "V02",
+      "prim": "/World/Stations/V02/V02T",
+      "world_face_center_m": [
+        15.43,
+        1.835,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "V02G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "V02",
+      "required": true,
+      "capture_pose_id": "V02",
+      "prim": "/World/Stations/V02/V02G",
+      "world_face_center_m": [
+        15.43,
+        2.215,
+        0.5
+      ]
+    },
+    {
+      "id": "V02H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "V02",
+      "required": true,
+      "capture_pose_id": "V02",
+      "prim": "/World/Stations/V02/V02H",
+      "world_face_center_m": [
+        15.43,
+        2.595,
+        0.5
+      ]
+    },
+    {
+      "id": "V02C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "V02",
+      "required": true,
+      "capture_pose_id": "V02",
+      "prim": "/World/Stations/V02/V02C",
+      "world_face_center_m": [
+        15.43,
+        2.975,
+        0.5
+      ]
+    },
+    {
       "id": "V03T",
       "kind": "temperature",
       "unit": "°C",
       "station_id": "V03",
+      "required": true,
+      "capture_pose_id": "V03",
       "prim": "/World/Stations/V03/V03T",
       "world_face_center_m": [
         15.43,
-        -1.565,
+        -1.51,
         0.5
       ],
       "scale": {
@@ -1275,10 +1989,12 @@
       "kind": "gas",
       "unit": "% LEL",
       "station_id": "V03",
+      "required": true,
+      "capture_pose_id": "V03",
       "prim": "/World/Stations/V03/V03G",
       "world_face_center_m": [
         15.43,
-        -1.185,
+        -1.15,
         0.5
       ]
     },
@@ -1287,10 +2003,12 @@
       "kind": "humidity",
       "unit": "% RH",
       "station_id": "V03",
+      "required": true,
+      "capture_pose_id": "V03",
       "prim": "/World/Stations/V03/V03H",
       "world_face_center_m": [
         15.43,
-        -0.805,
+        -0.79,
         0.5
       ]
     },
@@ -1299,11 +2017,210 @@
       "kind": "carbon_dioxide",
       "unit": "ppm",
       "station_id": "V03",
+      "required": true,
+      "capture_pose_id": "V03",
       "prim": "/World/Stations/V03/V03C",
       "world_face_center_m": [
         15.43,
         -0.425,
         0.5
+      ]
+    },
+    {
+      "id": "V04T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "V04",
+      "required": true,
+      "capture_pose_id": "V04",
+      "prim": "/World/Stations/V04/V04T",
+      "world_face_center_m": [
+        15.43,
+        -5.245,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "V04G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "V04",
+      "required": true,
+      "capture_pose_id": "V04",
+      "prim": "/World/Stations/V04/V04G",
+      "world_face_center_m": [
+        15.43,
+        -4.865,
+        0.5
+      ]
+    },
+    {
+      "id": "V04H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "V04",
+      "required": true,
+      "capture_pose_id": "V04",
+      "prim": "/World/Stations/V04/V04H",
+      "world_face_center_m": [
+        15.43,
+        -4.485,
+        0.5
+      ]
+    },
+    {
+      "id": "V04C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "V04",
+      "required": true,
+      "capture_pose_id": "V04",
+      "prim": "/World/Stations/V04/V04C",
+      "world_face_center_m": [
+        15.43,
+        -4.105,
+        0.5
+      ]
+    },
+    {
+      "id": "P02B",
+      "station_id": "P02",
+      "kind": "discharge_pressure",
+      "unit": "bar",
+      "prim": "/World/Stations/P02/P02B",
+      "required": false,
+      "capture_pose_id": "P02",
+      "world_face_center_m": [
+        -1.36,
+        1.6,
+        0.9
+      ],
+      "scale": {
+        "min": 0,
+        "max": 10
+      }
+    },
+    {
+      "id": "P02K",
+      "station_id": "P02",
+      "kind": "suction_vacuum",
+      "unit": "kPa",
+      "prim": "/World/Stations/P02/P02K",
+      "required": false,
+      "capture_pose_id": "P02",
+      "world_face_center_m": [
+        -0.85,
+        1.6,
+        0.9
+      ],
+      "scale": {
+        "min": -100,
+        "max": 0
+      }
+    },
+    {
+      "id": "P02F",
+      "station_id": "P02",
+      "kind": "flow",
+      "unit": "m³/h",
+      "prim": "/World/Stations/P02/P02F",
+      "required": false,
+      "capture_pose_id": "P02",
+      "world_face_center_m": [
+        -0.34,
+        1.6,
+        0.9
+      ]
+    },
+    {
+      "id": "P04L",
+      "station_id": "P04",
+      "kind": "tank_level",
+      "unit": "%",
+      "prim": "/World/Stations/P04/P04L",
+      "required": false,
+      "capture_pose_id": "P04",
+      "world_face_center_m": [
+        3.88,
+        1.6,
+        0.89
+      ],
+      "scale": {
+        "min": 0,
+        "max": 100
+      }
+    },
+    {
+      "id": "V02D",
+      "station_id": "V02",
+      "kind": "filter_differential_pressure",
+      "unit": "Pa",
+      "prim": "/World/Stations/V02/V02D",
+      "required": false,
+      "capture_pose_id": "V02",
+      "world_face_center_m": [
+        15.43,
+        2.4,
+        0.9
+      ],
+      "scale": {
+        "min": 0,
+        "max": 500
+      }
+    },
+    {
+      "id": "E03A",
+      "station_id": "E03",
+      "kind": "current",
+      "unit": "A",
+      "prim": "/World/Stations/E03/E03A",
+      "required": false,
+      "capture_pose_id": "E03",
+      "world_face_center_m": [
+        -3.43,
+        9.27,
+        0.9
+      ],
+      "scale": {
+        "min": 0,
+        "max": 80
+      }
+    },
+    {
+      "id": "E03M",
+      "station_id": "E03",
+      "kind": "voltage_frequency",
+      "unit": "V / Hz",
+      "prim": "/World/Stations/E03/E03M",
+      "required": false,
+      "capture_pose_id": "E03",
+      "world_face_center_m": [
+        -4.37,
+        9.27,
+        0.9
+      ],
+      "fields": {
+        "voltage": "V",
+        "frequency": "Hz"
+      }
+    },
+    {
+      "id": "R02W",
+      "station_id": "R02",
+      "kind": "platform_weight",
+      "unit": "kg",
+      "prim": "/World/Stations/R02/R02W",
+      "required": false,
+      "capture_pose_id": "R02",
+      "world_face_center_m": [
+        -16.32,
+        -5.85,
+        0.9
       ]
     }
   ],
@@ -1323,7 +2240,7 @@
     "location": "north pump aisle",
     "actor_nominal_xy_m": [
       5,
-      3.48
+      3.78
     ],
     "active": false
   },

@@ -31,8 +31,8 @@ def architecture(scene):
         ("DockShutter", (-11.9, -11.09, 2.25), (4.2, .18, 4.5)),
         ("ReceivingDivider", (-9.50, -5.85, 1.65), (.30, 9.90, 3.30)),
         ("ElectricalWest", (-9.10, 5.90, 1.55), (1.90, .30, 3.10)),
-        ("ElectricalEast", (-2.85, 5.90, 1.55), (4.10, .30, 3.10)),
-        ("ElectricalEnd", (-.35, 8.45, 1.55), (.23, 4.80, 3.10)),
+        ("ElectricalEast", (-2.6825, 5.90, 1.55), (4.435, .30, 3.10)),
+        ("ElectricalEnd", (-.35, 8.30, 1.55), (.23, 5.10, 3.10)),
         ("ProcessGuardWall", (5.25, 5.82, .70), (4.2, .26, 1.40)),
     ):
         box("Structure/" + name, pos, size, "wall" if name != "DockShutter" else "steel", True)
@@ -57,9 +57,9 @@ def architecture(scene):
         box(f"Dock/Guide{i}", (x, -10.88, 2.2), (.18, .24, 4.4), "dark")
         box(f"Dock/Bollard{i}", (x, -10.45, .48), (.19, .22, .96), "yellow", True)
     for i, x in enumerate((-12.4, -6.2, 0, 6.2, 12.4)):
-        box(f"FloorDetail/SeamX{i}", (x, 0, .0008), (.024, 21.95, .0016), "dark")
+        box(f"FloorDetail/SeamX{i}", (x, 0, .0005), (.018, 21.95, .0010), "rubber")
     for i, y in enumerate((-7.1, -3.55, 0, 3.55, 7.1)):
-        box(f"FloorDetail/SeamY{i}", (0, y, .0009), (33.95, .024, .0018), "dark")
+        box(f"FloorDetail/SeamY{i}", (0, y, .0006), (33.95, .018, .0012), "rubber")
 
 
 def rack(scene, path, x, y, width, depth, levels):
@@ -101,7 +101,7 @@ def electrical(scene):
     for i, x in enumerate((-8.8, -6.5, -3.9, -1.55)):
         path = f"Electrical/Switchboard{i}"
         box(path + "/Cabinet", (x, 9.95, 1.34), (1.66, 1.16, 2.68), "switchgear", True)
-        box(path + "/Door", (x, 9.351, 1.70), (1.50, .055, 1.80), "steel")
+        box(path + "/Door", (x, 9.351, 1.70), (1.50, .055, 1.80), "door")
         for j, dx in enumerate((-.64, .62)):
             box(f"{path}/Hinge{j}", (x+dx, 9.30, 1.78), (.065, .068, .34), "dark")
         box(path + "/Handle", (x+.53, 9.30, 1.42), (.063, .069, .19), "dark")
@@ -199,9 +199,9 @@ def third_party(scene, root):
     """Place native Z-up, metre-scale USD props outside the robot corridor."""
     library = root / "assets/third_party/polyhaven"
 
-    def place(name, asset, xyz, proxy=None):
+    def place(name, asset, xyz, proxy=None, yaw=0):
         path = "Props/" + name
-        group = frame(scene, path, xyz)
+        group = frame(scene, path, xyz, yaw)
         source = library / asset / f"{asset}_1k.usdc"
         if not source.is_file():
             raise FileNotFoundError(source)
@@ -219,3 +219,14 @@ def third_party(scene, root):
               ((x, -6.66, .446), (.491, .488, .892)))
     place("DockHandTruck", "hand_truck", (-15.77, -9.71, .001),
           ((-15.77, -9.96065, .702), (.594, .693, 1.405)))
+    scene.box("Electrical/AuxiliaryDistributionMount", (-7.65, 9.71, 1.56),
+              (.37, .17, .61), "dark")
+    place("ElectricalAuxiliaryDistribution", "power_box_01", (-7.65, 9.59, 1.56))
+    scene.cylinder("Electrical/AuxiliaryDistributionConduit", (-7.65, 9.71, 2.97),
+                   "Z", .022, 2.32, "steel")
+    for i, y in enumerate((9.00, 10.04)):
+        scene.box(f"Air/CondenserWallPlate{i}", (16.93, y, 1.40),
+                  (.15, .53, .41), "steel")
+    place("AirCondensingUnits", "exterior_aircon_unit", (16.60, 9.52, 1.32), yaw=-90)
+    scene.box("Air/CondensingUnitsProxy", (16.61, 9.51, 1.25), (.45, 1.81, 1.32), "dark", True)
+    UsdGeom.Imageable(scene.stage.GetPrimAtPath("/World/Air/CondensingUnitsProxy")).MakeInvisible()

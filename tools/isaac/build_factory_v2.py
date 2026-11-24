@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, UsdUtils
 
+from factory_v2_extras import mount_instruments, show_indications
 from factory_v2_hall import air_systems, architecture, electrical, frame, receiving, sign, third_party, water
 from factory_v2_layout import (FACE_Z, INSTRUMENT_TYPES, PANEL, POINTS, ROUTES, SPAWN,
                                STATIONS, evaluation, profile)
@@ -27,6 +28,8 @@ PALETTE = {
     "face": ((.82, .87, .82), 0, .9),
     "ink": ((.018, .024, .021), 0, .92),
     "lcd": ((.08, .14, .09), 0, .85),
+    "diffuser": ((.91, .95, .91), 0, .94),
+    "door": ((.32, .37, .39), .04, .89),
     "digits": ((.42, .89, .52), 0, .8),
     "red": ((.84, .09, .03), 0, .52),
     "airblue": ((.095, .27, .36), .29, .54),
@@ -56,7 +59,12 @@ FONT = {letter: tuple(int(row, 16) for row in rows.split()) for letter, rows in 
     "Y":"11 11 0A 04 04 04 04", "-":"00 00 00 1F 00 00 00",
     " ":"00 00 00 00 00 00 00", "%":"19 19 02 04 08 13 13",
     "°":"06 09 09 06 00 00 00", "p":"00 00 1E 11 1E 10 10",
-    "m":"00 00 1A 15 15 15 15",
+    "m":"00 00 1A 15 15 15 15", ".":"00 00 00 00 00 06 06",
+    "a":"00 00 0E 01 0F 11 0F", "b":"10 10 16 19 11 11 1E",
+    "r":"00 00 16 19 10 10 10", "k":"10 10 12 14 18 14 12",
+    "g":"00 00 0F 11 0F 01 0E", "h":"10 10 16 19 11 11 11",
+    "z":"00 00 1F 02 04 08 1F", "/":"01 01 02 04 08 10 10",
+    "³":"07 01 03 01 07 00 00",
 }.items()}
 
 
@@ -77,8 +85,8 @@ class Scene:
             surface.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*color))
             surface.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(metal)
             surface.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(rough)
-            if name in ("digits", "white", "red", "lane_blue"):
-                strength = {"digits": .75, "white": .04, "red": .18, "lane_blue": .09}[name]
+            if name in ("digits", "white", "red", "lane_blue", "diffuser"):
+                strength = {"digits": .75, "white": .04, "red": .18, "lane_blue": .09, "diffuser": 1.4}[name]
                 surface.CreateInput("emissiveColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*color) * strength)
             material.CreateSurfaceOutput().ConnectToSource(surface.ConnectableAPI(), "surface")
         physics = UsdPhysics.Scene.Define(self.stage, "/PhysicsScene")
@@ -174,32 +182,46 @@ class Scene:
 
 
     def layout_markings(self):
-        colors = {"primary": "yellow", "bypass": "lane_blue"}
-        for route, names in ROUTES.items():
-            seen = set()
-            for a, b in zip(names, names[1:]):
-                key = tuple(sorted((a, b)))
-                if key in seen:
-                    continue
-                seen.add(key)
-                for side in (-1, 1):
-                    x1, y1 = POINTS[a]
-                    x2, y2 = POINTS[b]
-                    dx, dy = x2 - x1, y2 - y1
-                    self.box(f"Markings/{route}_{a}_{b}_{side > 0}",
-                             ((x1+x2)/2 + (.7*side if dy else 0),
-                              (y1+y2)/2 + (.7*side if dx else 0), .0011),
-                             (abs(dx) or .065, abs(dy) or .065, .0022), colors[route])
-        for s in STATIONS:
-            x, y = s.stop
-            color = "white" if s.values else "steel"
-            for i, signum in enumerate((-1, 1)):
-                self.box(f"Markings/{s.id}_x{i}", (x+signum*.575, y, .0015), (.04, 1.15, .003), color)
-                self.box(f"Markings/{s.id}_y{i}", (x, y+signum*.575, .0015), (1.15, .04, .003), color)
-            self.label(f"Markings/{s.id}_ID", (x, y, .0022), s.id, .29, color, floor=True)
+        # Keep the through-lanes continuous. Side approaches are marked by their pads.
+        for name, color, z, points in (
+            ("Main", "yellow", .0020, [POINTS[k] for k in
+                ("parking", "receiving_north", "blind_corner", "west_split", "east_join", "air_crossover", "V01")]),
+            ("South", "lane_blue", .0030, [POINTS[k] for k in ROUTES["bypass"]]),
+            ("Electrical", "yellow", .0025, [POINTS[k] for k in ("west_split", "electrical_cross")]),
+        ):
+            rectangles = []
+            for (x1, y1), (x2, y2) in zip(points, points[1:]):
+                dx, dy = x2 - x1, y2 - y1
+                for direction in (-1, 1):
+                    cx = (x1 + x2) / 2 + (.70 * direction if dy else 0)
+                    cy = (y1 + y2) / 2 + (.70 * direction if dx else 0)
+                    hx, hy = (abs(dx) or .065) / 2, (abs(dy) or .065) / 2
+                    rectangles.append((cx - hx, cy - hy, cx + hx, cy + hy))
+            # Split adjacent paint into nonoverlapping faces even where two runs meet.
+            xs = sorted({rect[i] for rect in rectangles for i in (0, 2)})
+            ys = sorted({rect[i] for rect in rectangles for i in (1, 3)})
+            polygons = []
+            for x0, x1 in zip(xs, xs[1:]):
+                for y0, y1 in zip(ys, ys[1:]):
+                    if any(a <= (x0 + x1)/2 <= c and b <= (y0 + y1)/2 <= d
+                           for a, b, c, d in rectangles):
+                        polygons.append([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)])
+            self.quads(f"Markings/Lane{name}", polygons, color)
+        for station in STATIONS:
+            x, y = station.stop
+            def rectangle(x0, x1, y0, y1):
+                return [(x + u, y + v, .0035) for u, v in
+                        ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+            self.quads(f"Markings/{station.id}_Border", [
+                rectangle(-.595, -.555, -.595, .595),
+                rectangle(.555, .595, -.595, .595),
+                rectangle(-.555, .555, -.595, -.555),
+                rectangle(-.555, .555, .555, .595),
+            ], "white")
+            self.label(f"Markings/{station.id}_ID", (x, y, .0035), station.id, .29, "white", floor=True)
 
         for name, x, y, yaw, mat in (
-            ("Main", -4.98, 3.48, 0, "yellow"),
+            ("Main", -4.98, POINTS["west_split"][1], 0, "yellow"),
             ("ToElectrical", -6.50, 4.50, 90, "yellow"),
             ("SouthEntry", -6.5, 0.02, -90, "lane_blue"),
             ("SouthWest", -5.04, -4.50, 0, "lane_blue"),
@@ -210,10 +232,14 @@ class Scene:
             outline = [(-.36, -.07), (.07, -.07), (.07, -.20), (.38, 0),
                        (.07, .20), (.07, .07), (-.36, .07)]
             self.quads(f"Markings/Arrow{name}",
-                       [[(x+u*c-v*s, y+u*s+v*c, .0023) for u, v in outline]], mat)
+                       [[(x+u*c-v*s, y+u*s+v*c, .0040) for u, v in outline]], mat)
         for i in range(6):
             self.box(f"Markings/DockWear{i}", (-12.9+i*.35, -9.28, .00125),
                      (.09, .72+(i % 3)*.18, .0025), "rubber")
+        # Floor paint lies in thin offset planes and should not cast shadows on the slab.
+        markings = self.stage.GetPrimAtPath("/World/Markings")
+        for prim in markings.GetChildren():
+            UsdGeom.PrimvarsAPI(prim).CreatePrimvar("doNotCastShadows", Sdf.ValueTypeNames.Bool).Set(True)
         sign(self, "Structure/BlindCornerTag", (-9.68, -.93, .92), 0,
              "PROCESS", 1.60, height=.18)
         sign(self, "Structure/SplitTag", (5.0, 5.66, 1.12), 90,
@@ -226,7 +252,15 @@ class Scene:
             UsdGeom.Xform.Define(self.stage, "/World/" + key)
             if kind == "temperature":
                 self.cylinder(key + "/Body", (.059, 0, 0), "X", .176, .112, "dark")
-                self.cylinder(key + "/Dial", (.004, 0, 0), "X", .161, .006, "face")
+                self.cylinder(key + "/Dial", (.004, 0, 0), "X", .154, .006, "face")
+                # An annular metal bezel around the recessed dial.
+                angles = [math.tau * i / 48 for i in range(49)]
+                self.quads(key + "/Bezel", [
+                    [(-.004, radius * math.cos(a), radius * math.sin(a))
+                     for a, radius in ((first, .156), (last, .156),
+                                       (last, .176), (first, .176))]
+                    for first, last in zip(angles, angles[1:])
+                ], "steel")
                 for i in range(13):
                     a = math.radians(225 - i*22.5)
                     dx, dz = math.cos(a), math.sin(a)
@@ -242,10 +276,26 @@ class Scene:
                 self.label(key + "/Unit", (-.002, 0, -.076), unit, .031, "ink")
                 self.cylinder(key + "/Pin", (-.005, 0, 0), "X", .011, .009, "dark")
             else:
-                self.box(key + "/Body", (.056, 0, 0), (.111, .345, .391), "dark")
-                self.box(key + "/Screen", (0, 0, .012), (.008, .309, .335), "lcd")
-                self.label(key + "/Type", (-.007, 0, .118), title, .040, "white")
-                self.label(key + "/Unit", (-.007, 0, -.076), unit, .044, "white")
+                width, height, case = {"gas": (.35, .405, "yellow"),
+                                       "humidity": (.335, .384, "teal"),
+                                       "carbon_dioxide": (.36, .354, "steel")}[kind]
+                self.box(key + "/Body", (.056, 0, 0), (.111, width, height), case)
+                self.box(key + "/Screen", (0, 0, .035), (.008, width-.060, .222), "lcd")
+                self.label(key + "/Type", (-.007, 0, .111), title, .034, "white")
+                self.label(key + "/Unit", (-.007, 0, -.054), unit, .032, "white")
+                if kind == "gas":
+                    self.box(key + "/Sensor", (.003, 0, -.136), (.026, .232, .082), "dark")
+                    for i in range(7):
+                        self.cylinder(f"{key}/Inlet{i}", (-.012, .028 * (i-3), -.137),
+                                      "X", .009, .005, "steel")
+                elif kind == "humidity":
+                    for i in range(5):
+                        self.box(f"{key}/Vent{i}", (-.002, .031 * (i-2), -.134),
+                                 (.012, .016, .060), "dark")
+                    self.cylinder(key + "/Probe", (.048, .119, -.198), "Z", .019, .069, "steel")
+                else:
+                    self.box(key + "/LowerTrim", (-.003, 0, -.123), (.014, .31, .065), "dark")
+                    self.cylinder(key + "/HealthLED", (-.013, -.108, -.123), "X", .012, .008, "digits")
 
     def stations(self, equipped):
         if equipped:
@@ -259,18 +309,20 @@ class Scene:
                 self.box(f"{key}/Leg{i}", (.175, side, -.20), (.088, .081, .60), "dark", True)
                 self.box(f"{key}/Foot{i}", (.17, side, -.48), (.20, .23, .04), "steel")
             self.box(key + "/Busbar", (.198, 0, -.25), (.045, 1.52, .06), "dark")
-            self.label(key + "/Plate", (.107, 0, .329), s.id, .089, "white")
-            if not s.values or not equipped:
+            self.label(key + "/Plate", (.099, 0, -.312), s.id, .062, "white")
+            if not equipped:
                 self.box(key + "/Blank", (.092, 0, 0), (.025, 1.50, .45), "dark")
                 self.label(key + "/Reserve", (.077, 0, 0), "RESERVE", .085, "steel")
                 continue
             for suffix, kind, _, _, side in INSTRUMENT_TYPES:
+                side = s.instrument_side(suffix, side)
                 ident = s.id + suffix
                 path = f"{key}/{ident}"
                 prim = frame(self, path, (0, side, 0)).GetPrim()
                 prim.GetReferences().AddInternalReference(f"/World/InstrumentModules/{suffix}")
                 self.box(path + "/Clamp", (.118, 0, 0), (.028, .29, .31), "steel")
                 self.label(path + "/ID", (-.007, 0, -.231), ident, .033, "white")
+            mount_instruments(self, s.id)
         if equipped:
             self.variant("indication", ("normal", "deviation"), self.indications)
 
@@ -291,8 +343,9 @@ class Scene:
                                                   (-.006, -dx*.101, dz*.101)]], "red")
                 else:
                     text = f"{value:02}" if kind == "gas" else str(value)
-                    self.label(key + "/Reading", (-.007, 0, .020), text, .090,
+                    self.label(key + "/Reading", (-.007, 0, .020), text, .075,
                                "red" if kind == "gas" and option == "deviation" else "digits")
+        show_indications(self, values)
 
     @staticmethod
     def fixture_positions():
@@ -302,17 +355,28 @@ class Scene:
         self.task_lights = task_lights
         for i, (x, y) in enumerate(self.fixture_positions()):
             self.box(f"Fixtures/Housing{i}", (x, y, 5.17), (2.52, .36, .13), "white")
+            self.box(f"Fixtures/Diffuser{i}", (x, y, 5.100), (2.41, .29, .022), "diffuser")
             for j, dx in enumerate((-.86, .86)):
                 self.box(f"Fixtures/Hanger{i}_{j}", (x+dx, y, 5.56), (.055, .055, .78), "steel")
         if task_lights:
             for s in STATIONS:
-                if not s.values:
-                    continue
                 key = f"Fixtures/Bench{s.id}"
                 frame(self, key, (*s.face, 0), s.yaw)
-                self.box(key + "/Upright", (.20, .70, 1.36), (.07, .072, .77), "steel")
-                self.box(key + "/Arm", (-.236, .70, 1.76), (.94, .07, .07), "dark")
-                self.box(key + "/Housing", (-.68, .08, 1.79), (.34, 1.30, .087), "dark")
+                self.box(key + "/Mount", (.133, .69, .825), (.12, .16, .13), "steel")
+                self.box(key + "/Upright", (.18, .69, 1.14), (.072, .072, .68), "steel")
+                self.box(key + "/Arm", (-.117, .69, 1.475), (.65, .062, .072), "dark")
+                self.box(key + "/CrossMember", (-.39, 0, 1.48), (.075, 1.44, .05), "steel")
+                for i, side in enumerate((-.52, .52)):
+                    self.box(f"{key}/Clamp{i}", (-.39, side, 1.445), (.09, .07, .075), "steel")
+                    self.cylinder(f"{key}/Bolt{i}", (-.39, side, 1.516), "Z", .019, .014, "dark")
+                lamp = UsdGeom.Xform.Define(self.stage, "/World/" + key + "/Lamp")
+                lamp_transform = UsdGeom.XformCommonAPI(lamp)
+                lamp_transform.SetTranslate((-.39, 0, 1.41))
+                lamp_transform.SetRotate((0, -24, 0))
+                self.box(key + "/Lamp/Housing", (0, 0, 0), (.22, 1.39, .078), "steel")
+                self.box(key + "/Lamp/Diffuser", (0, 0, -.043), (.166, 1.29, .019), "diffuser")
+                self.cylinder(key + "/SupplyCable", (.225, .69, 1.17), "Z", .012, .62, "rubber")
+                self.cylinder(key + "/ArmCable", (-.09, .69, 1.526), "X", .012, .63, "rubber")
         self.variant("lighting", ("normal", "challenging"), self.lighting)
 
     def lighting(self, option):
@@ -324,18 +388,23 @@ class Scene:
             light.CreateIntensityAttr(16600 if option == "normal" else 8600)
             UsdGeom.XformCommonAPI(light).SetTranslate((x, y, 5.08))
         for s in STATIONS:
-            if not s.values or not self.task_lights:
+            if not self.task_lights:
                 continue
             light = UsdLux.RectLight.Define(self.stage, f"/World/Fixtures/Task{s.id}")
-            light.CreateWidthAttr(.95)
-            light.CreateHeightAttr(.33)
+            light.CreateWidthAttr(.14)
+            light.CreateHeightAttr(1.24)
             light.CreateNormalizeAttr(True)
-            light.CreateIntensityAttr(1550 if option == "normal" else 470)
+            light.CreateIntensityAttr(840 if option == "normal" else 265)
+            api = UsdLux.LightAPI(light.GetPrim())
+            api.CreateSpecularAttr(.08)
+            shaping = UsdLux.ShapingAPI.Apply(light.GetPrim())
+            shaping.CreateShapingConeAngleAttr(63)
+            shaping.CreateShapingConeSoftnessAttr(.55)
             if option == "challenging":
                 light.CreateColorAttr((1, .75, .47))
             transform = UsdGeom.XformCommonAPI(light)
-            transform.SetTranslate((*s.world(-.68), 1.73))
-            transform.SetRotate((0, -20, s.yaw))
+            transform.SetTranslate((*s.world(-.367), 1.357))
+            transform.SetRotate((0, -24, s.yaw))
 
     def review(self):
         self.camera("Plan", (0, 0, 4.91), (0, 0, 0), span=41.1)

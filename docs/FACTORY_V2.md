@@ -1,11 +1,12 @@
 # Factory V2 Производственный цех
 
-Четыре зоны в помещении 34 × 22 × 6 м. Шесть оборудованных постов R02, E02, P01, P03, V01 и V03, ещё десять монтажных мест под дальнейшее оснащение. В комплект оснащённого поста входят термометр, CH4 в % LEL, влажность в % RH и CO₂ в ppm. Направления съёмки, крепления, габариты и точки разворота задаёт профиль. Показания стенда хранятся в отдельном `evaluation.json`.
+Четыре зоны в помещении 34 × 22 × 6 м и 16 станций. На каждой установлены стрелочный термометр °C, газоанализатор CH₄ в % LEL, гигрометр % RH и прибор CO₂ в ppm. На пяти станциях также находятся восемь дополнительных устройств. Профиль `sites/factory_v2/site.json` связывает станции, приборы, USD-примы и позы съёмки. Показания стенда хранятся в отдельном `evaluation.json`.
 
 - [План и проходы](factory_v2/HALL_PLAN.md)
+- [Итоговая проверка, кадры и показатели](factory_v2/POLISHED_REVIEW.md)
 - [Результаты расширенного цеха](factory_v2/EXPANDED_REVIEW.md)
 - [Исторический отчёт по прототипу 16 × 10 м](factory_v2/REVIEW.md)
-- [Источники трёх сторонних 3D-моделей](../assets/third_party/polyhaven/README.md)
+- [Источники пяти сторонних 3D-моделей](../assets/third_party/polyhaven/README.md)
 
 ## Запуск и сборка
 
@@ -33,9 +34,9 @@ python -m unittest discover -s tests -v
 ```powershell
 $send = 'D:/isaacsim/skills/isaac-sim-remote/scripts/isaacsim_send.py'
 python -X utf8 -I $send --port 8227 --file tools/isaac/review_factory_v2.py
-python -X utf8 -I $send --port 8227 --timeout 180 --file tools/isaac/review_factory_v2.py --arg "action='views'" --arg "run_id='expanded_review'"
-python -X utf8 -I $send --port 8227 --timeout 90 --file tools/isaac/review_factory_v2.py --arg "action='metrics'" --arg "run_id='expanded_review'"
-python -X utf8 -I $send --port 8227 --fire-and-forget --file tools/isaac/review_factory_v2.py --arg "action='walk'" --arg "run_id='expanded_review'"
+python -X utf8 -I $send --port 8227 --timeout 180 --file tools/isaac/review_factory_v2.py --arg "action='views'" --arg "run_id='polished_review'"
+python -X utf8 -I $send --port 8227 --timeout 90 --file tools/isaac/review_factory_v2.py --arg "action='metrics'" --arg "run_id='polished_review'"
+python -X utf8 -I $send --port 8227 --fire-and-forget --file tools/isaac/review_factory_v2.py --arg "action='walk'" --arg "run_id='polished_review'"
 ```
 
 Проход проверяет авторские точки по world-позе из Isaac и выдаёт ограниченные команды скоростей. `walk.json` пишется по ходу проверки, включая фактические остановки, кадры, контакты и результат. Дождитесь поля `final_command` перед следующим эпизодом. Для повторного прохода и снимков используйте новый `run_id`.
@@ -56,13 +57,13 @@ python3 tools/ros/wsl_go2_relay.py --windows-python /mnt/c/Users/Admin/AppData/L
 source /opt/ros/humble/setup.bash
 export ROS_DOMAIN_ID=45
 export FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/tools/ros/go2_fastdds_udp.xml"
-ros2 bag record -o /tmp/factory_v2_expanded_review /scan /tf /tf_static /odom /clock
+ros2 bag record -o /tmp/factory_v2_polished_review /scan /tf /tf_static /odom /clock
 ```
 
 После переноса:
 
 ```bash
-python3 tools/ros/factory_v2_scan_review.py reports/factory_v2/expanded_review/rosbag reports/factory_v2/expanded_review/scan_*.json
+python3 tools/ros/factory_v2_scan_review.py reports/factory_v2/polished_review/rosbag reports/factory_v2/polished_review/scan_*.json
 ```
 
 Используйте `world_waypoints`, `stations`, исходные сканы и цепочку `odom → base_link → lidar_link` для построения новой карты и привязки целей в `map`. CV, Nav2 и динамическое перекрытие проверяются отдельно.

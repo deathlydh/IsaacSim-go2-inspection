@@ -131,6 +131,7 @@ async def walk():
     equipped = {row["id"]: row["nominal_stop_world"]["yaw_deg"]
                 for row in profile["stations"] if row["status"] == "equipped"}
     plan = profile["review_walk"][1:]
+    stations = {row["id"]: row for row in profile["stations"]}
     pose_yaw = []
     for target, onward in zip(plan, plan[1:]+["parking"]):
         x, y = points[target]
@@ -155,7 +156,7 @@ async def walk():
     reports = {
         "scene": str(scene_path), "sim_pose_frame": "world", "motion": "bounded velocity via KitIO",
         "plan": plan, "legs": [], "trajectory": [], "stations": {},
-        "result": "incomplete", "nonfloor_contacts": unexpected,
+        "result": "incomplete", "nonfloor_contacts": unexpected, "moving_frames": [],
     }
     report_path = folder / "walk.json"
     if report_path.exists():
@@ -175,6 +176,25 @@ async def walk():
                 session.control.cancel()
 
     last_trace = -1.0
+    last_moving_render = -1
+
+    def record_paint(pose):
+        nonlocal last_moving_render
+        records = reports["moving_frames"]
+        # Sample the front stream as Go2 walks across the main-lane seam at x=0.
+        if len(records) >= 6 or not (-.8 <= pose.x <= .22 and 3.25 <= pose.y <= 4.25
+                                    and abs(pose.yaw) < .24 and session.command[0] > .10):
+            return
+        render_count = session.camera.render_count
+        if render_count == last_moving_render:
+            return
+        image = session.camera.get_rgb()
+        name = f"moving_paint_{len(records):02}.png"
+        if image is not None and session.camera.save_png(str(folder / name), image=image):
+            last_moving_render = render_count
+            records.append({"image": name, "camera_render_count": render_count,
+                            "sim_ns": nav.sim_ns, "pose": asdict(pose),
+                            "command": session.command.tolist()})
 
     def trace(pose):
         nonlocal last_trace
@@ -182,6 +202,7 @@ async def walk():
         if t - last_trace >= .1:
             reports["trajectory"].append({"sim_ns": nav.sim_ns, **asdict(pose)})
             last_trace = t
+            record_paint(pose)
 
     async def save_frame(label):
         io.stop()
@@ -232,7 +253,9 @@ async def walk():
             if target in profile["scan_waypoints"] and nav.sample is not None:
                 write_json(f"scan_{index:02}_{target}.json", lidar_sample())
             if scene_path.stem != "factory_v2_blockout" and target in equipped and target not in reports["stations"]:
-                reports["stations"][target] = await save_frame(f"front_{target}")
+                record = await save_frame(f"front_{target}")
+                record["expected_instrument_ids"] = stations[target]["instrument_ids"]
+                reports["stations"][target] = record
                 write_json("walk.json", reports)
         reports["result"] = "completed" if floor_hits and not unexpected else "contact_check_inconclusive"
     except BaseException as error:
