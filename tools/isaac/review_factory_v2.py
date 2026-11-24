@@ -21,13 +21,16 @@ ROOT = Path(os.environ["GO2_PROJECT_ROOT"]).resolve()
 scene_dir = ROOT / "scenes"
 stage = omni.usd.get_context().get_stage()
 scene_path = Path(stage.GetRootLayer().realPath).resolve()
-if scene_path.parent != scene_dir or scene_path.stem not in ("factory_v2", "factory_v2_blockout"):
+if scene_path.parent != scene_dir or scene_path.stem not in ("factory_v2", "factory_v2_blockout", "factory_v2_review_before"):
     raise RuntimeError(f"Open Factory V2 with its own launcher first, current scene is {scene_path}")
-session = sys._go2_inspection_session
+session = getattr(sys, "_go2_inspection_session", None)
+if session is None or getattr(session, "navigation", None) is None:
+    raise RuntimeError("Wait for the Factory V2 launcher to attach Go2 and LiDAR")
 nav = session.navigation
 app = omni.kit.app.get_app()
 mode = action if "action" in dir() else "status"
 duration = float(window_s) if "window_s" in dir() else 12.0
+profile = json.loads((ROOT / "sites/factory_v2/site.json").read_text(encoding="utf-8"))
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -57,7 +60,7 @@ async def capture_views():
         raise RuntimeError("The main Isaac viewport is unavailable")
     former = viewport.camera_path
     try:
-        for view in ("Plan", "Overview", "Corridor", "Bend", "BypassEntry", "BypassExit"):
+        for view in profile["review_views"]:
             path = folder / f"isaac_{view}.png"
             if path.exists():
                 raise FileExistsError(path)
@@ -124,24 +127,25 @@ async def metrics():
 
 
 async def walk():
-    profile = json.loads((ROOT / "sites/factory_v2/site.json").read_text(encoding="utf-8"))
     points = profile["world_waypoints"]
-    pose_yaw = {"bend": 0, "west_split": 0, "east_join": 0, "vent": 0,
-                "east_bypass": 180, "west_bypass": 90, "parking": 90}
-    # Reach both stations, return west on the main aisle, then traverse the bypass.
-    primary = profile["routes"]["primary"][1:-2]
-    bypass = [*profile["routes"]["bypass"][1:], "west_split", "bend", "parking"]
-    plan = list(zip(["primary"] * len(primary), primary))
-    plan += list(zip(["bypass"] * len(bypass), bypass))
+    equipped = {row["id"]: row["nominal_stop_world"]["yaw_deg"]
+                for row in profile["stations"] if row["status"] == "equipped"}
+    plan = profile["review_walk"][1:]
+    pose_yaw = []
+    for target, onward in zip(plan, plan[1:]+["parking"]):
+        x, y = points[target]
+        dx, dy = points[onward][0]-x, points[onward][1]-y
+        heading = profile["robot_spawn"]["yaw_deg"] if target == "parking" else math.degrees(math.atan2(dy, dx))
+        pose_yaw.append(equipped.get(target, heading))
 
     cfg = MotionConfig(max_speed_mps=.48, position_tolerance_m=.19, yaw_tolerance_deg=5,
-                       timeout_s=140.0, no_progress_s=26.0)
+                       timeout_s=210.0, no_progress_s=32.0)
     io = KitIO(session, session.control, cfg)
     io.frame_id = "world"
     camera = KitCamera(session, io)
     obstacles, _ = stage_obstacles(stage)
     radius = profile["planning_envelope"]["turn_radius_m"]
-    clearance = Clearance(obstacles, radius, (-8, 8, -5, 5))
+    clearance = Clearance(obstacles, radius, profile["interior_bounds_xy_m"])
     io.pose_safe = lambda p: not clearance.blockers((p.x, p.y), (p.x, p.y)) and not unexpected
     owner = object()
     unexpected = []
@@ -215,24 +219,21 @@ async def walk():
     try:
         contact_subscription = omni.physx.get_physx_simulation_interface().subscribe_contact_report_events(on_contacts)
         trace(p)
-        for index, (route, target) in enumerate(plan):
+        for index, target in enumerate(plan):
             x, y = points[target]
             p = io.pose()
             if blockers := clearance.blockers((p.x, p.y), (x, y)):
                 raise RuntimeError(f"Unsafe measured start for {target}: {blockers}")
-            leg = await approach_pose(io, (x, y, math.radians(pose_yaw[target])), cfg, event=trace)
-            reports["legs"].append({"route": route, "target": target, **leg})
+            leg = await approach_pose(io, (x, y, math.radians(pose_yaw[index])), cfg, event=trace)
+            reports["legs"].append({"target": target, **leg})
             write_json("walk.json", reports)
             if leg["outcome"] != "reached":
-                raise RuntimeError(f"{route}/{target}: {leg['error']}")
-            if target in ("bend", "west_split", "east_bypass") and nav.sample is not None:
+                raise RuntimeError(f"{target}: {leg['error']}")
+            if target in profile["scan_waypoints"] and nav.sample is not None:
                 write_json(f"scan_{index:02}_{target}.json", lidar_sample())
-            if scene_path.stem == "factory_v2" and route == "primary":
-                if target in ("east_join", "vent"):
-                    station = "pump" if target == "east_join" else "vent"
-                    if station not in reports["stations"]:
-                        reports["stations"][station] = await save_frame(f"front_{station}")
-                        write_json("walk.json", reports)
+            if scene_path.stem != "factory_v2_blockout" and target in equipped and target not in reports["stations"]:
+                reports["stations"][target] = await save_frame(f"front_{target}")
+                write_json("walk.json", reports)
         reports["result"] = "completed" if floor_hits and not unexpected else "contact_check_inconclusive"
     except BaseException as error:
         reports["error"] = str(error)

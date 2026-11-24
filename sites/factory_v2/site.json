@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "kind": "isaac_scene_review",
   "site_id": "factory_v2",
   "scene": "../../scenes/factory_v2.usda",
@@ -9,126 +9,995 @@
     "up": "+Z",
     "yaw": "degrees CCW from +X"
   },
+  "interior_bounds_xy_m": [
+    -17,
+    17,
+    -11,
+    11
+  ],
+  "interior_height_m": 6.0,
+  "zones": {
+    "receiving": {
+      "label": "RECEIVING",
+      "bounds": [
+        -17,
+        -9.65,
+        -11,
+        1.8
+      ]
+    },
+    "electrical": {
+      "label": "ELECTRICAL",
+      "bounds": [
+        -10,
+        -0.8,
+        5.8,
+        11
+      ]
+    },
+    "water": {
+      "label": "WATER TREATMENT",
+      "bounds": [
+        -3.8,
+        4.0,
+        -2.45,
+        1.4
+      ]
+    },
+    "air": {
+      "label": "AIR SYSTEMS",
+      "bounds": [
+        10.3,
+        17,
+        -8.5,
+        8.7
+      ]
+    }
+  },
   "robot_spawn": {
     "position": [
-      -6,
-      -3.2,
+      -12,
+      -8.3,
       0
     ],
     "yaw_deg": 90
   },
   "world_waypoints": {
     "parking": [
-      -6,
-      -3.2
+      -12,
+      -8.3
     ],
-    "bend": [
-      -6,
-      2.8
+    "receiving_turn": [
+      -12,
+      -5.4
+    ],
+    "receiving_north": [
+      -12,
+      1.8
+    ],
+    "blind_corner": [
+      -6.5,
+      1.8
     ],
     "west_split": [
-      -2.6,
-      2.8
+      -6.5,
+      3.48
+    ],
+    "electrical_door": [
+      -6.5,
+      5.9
     ],
     "east_join": [
-      5.15,
-      2.8
+      8,
+      3.48
     ],
-    "pump": [
-      5.15,
-      2.8
+    "air_crossover": [
+      13.55,
+      3.48
     ],
-    "vent": [
-      5.15,
-      -2.65
+    "south_east": [
+      8,
+      -4.5
     ],
-    "east_bypass": [
-      5.15,
-      -3
+    "south_west": [
+      -6.5,
+      -4.5
     ],
-    "west_bypass": [
-      -2.6,
-      -3
+    "R01": [
+      -14.44,
+      -8.3
+    ],
+    "R02": [
+      -14.44,
+      -5.4
+    ],
+    "R03": [
+      -14.44,
+      -2.5
+    ],
+    "R04": [
+      -14.44,
+      0.55
+    ],
+    "E01": [
+      -8.8,
+      7.39
+    ],
+    "E02": [
+      -6.5,
+      7.39
+    ],
+    "E03": [
+      -3.9,
+      7.39
+    ],
+    "E04": [
+      -1.55,
+      7.39
+    ],
+    "P01": [
+      -2.85,
+      3.48
+    ],
+    "P02": [
+      -0.85,
+      3.48
+    ],
+    "P03": [
+      1.25,
+      3.48
+    ],
+    "P04": [
+      3.25,
+      3.48
+    ],
+    "V01": [
+      13.55,
+      5.7
+    ],
+    "V02": [
+      13.55,
+      2.4
+    ],
+    "V03": [
+      13.55,
+      -1.0
+    ],
+    "V04": [
+      13.55,
+      -5.1
     ]
   },
   "routes": {
     "primary": [
       "parking",
-      "bend",
+      "receiving_turn",
+      "R02",
+      "receiving_turn",
+      "receiving_north",
+      "blind_corner",
       "west_split",
+      "electrical_door",
+      "E02",
+      "electrical_door",
+      "west_split",
+      "P01",
+      "P03",
       "east_join",
-      "vent",
+      "air_crossover",
+      "V01",
+      "V03",
+      "air_crossover",
       "east_join",
       "west_split",
-      "bend",
+      "blind_corner",
+      "receiving_north",
+      "receiving_turn",
       "parking"
     ],
     "bypass": [
       "west_split",
-      "west_bypass",
-      "east_bypass",
+      "blind_corner",
+      "south_west",
+      "south_east",
       "east_join"
     ]
   },
+  "review_walk": [
+    "parking",
+    "receiving_turn",
+    "R02",
+    "receiving_turn",
+    "receiving_north",
+    "blind_corner",
+    "west_split",
+    "electrical_door",
+    "E02",
+    "electrical_door",
+    "west_split",
+    "P01",
+    "P03",
+    "east_join",
+    "air_crossover",
+    "V01",
+    "V03",
+    "air_crossover",
+    "east_join",
+    "south_east",
+    "south_west",
+    "blind_corner",
+    "west_split",
+    "blind_corner",
+    "receiving_north",
+    "receiving_turn",
+    "parking"
+  ],
+  "scan_waypoints": [
+    "receiving_north",
+    "electrical_door",
+    "west_split",
+    "south_east"
+  ],
+  "review_views": [
+    "Plan",
+    "Overview",
+    "Receiving",
+    "Dock",
+    "Electrical",
+    "Water",
+    "Air",
+    "Split",
+    "Bypass",
+    "StationDetail"
+  ],
   "stations": [
     {
-      "id": "pump",
-      "instrument_ids": [
-        "TI101",
-        "GD102"
+      "id": "R01",
+      "zone": "receiving",
+      "status": "planned",
+      "mount": "Dock end wall stand",
+      "panel_prim": "/World/Stations/R01",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        -16.32,
+        -8.3,
+        0.5
+      ],
+      "world_face_normal": [
+        1,
+        0,
+        0
       ],
       "nominal_stop_world": {
-        "x": 5.15,
-        "y": 2.8,
-        "yaw_deg": 0
+        "x": -14.44,
+        "y": -8.3,
+        "yaw_deg": 180
       },
+      "approach_and_exit_world_xy": [
+        -12,
+        -8.3
+      ],
       "camera": {
         "world_look_direction": [
-          1,
+          -1,
           0,
           0
         ],
-        "nominal_face_distance_m": 1.193
-      }
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": []
     },
     {
-      "id": "vent",
-      "instrument_ids": [
-        "RH201",
-        "CD202"
+      "id": "R02",
+      "zone": "receiving",
+      "status": "equipped",
+      "mount": "Receiving steel service pedestal",
+      "panel_prim": "/World/Stations/R02",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        -16.32,
+        -5.4,
+        0.5
+      ],
+      "world_face_normal": [
+        1,
+        0,
+        0
       ],
       "nominal_stop_world": {
-        "x": 5.15,
-        "y": -2.65,
-        "yaw_deg": 0
+        "x": -14.44,
+        "y": -5.4,
+        "yaw_deg": 180
       },
+      "approach_and_exit_world_xy": [
+        -12,
+        -5.4
+      ],
       "camera": {
         "world_look_direction": [
-          1,
+          -1,
           0,
           0
         ],
-        "nominal_face_distance_m": 1.193
-      }
-    }
-  ],
-  "verified_stops": "verified_stops.json",
-  "instruments": [
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": [
+        "R02T",
+        "R02G",
+        "R02H",
+        "R02C"
+      ]
+    },
     {
-      "id": "TI101",
-      "kind": "temperature",
-      "unit": "°C",
-      "station_id": "pump",
-      "prim": "/World/Instruments/TI101",
+      "id": "R03",
+      "zone": "receiving",
+      "status": "planned",
+      "mount": "Rack inspection pillar",
+      "panel_prim": "/World/Stations/R03",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
       "world_face_center_m": [
-        6.67,
-        3.06,
-        0.62
+        -16.32,
+        -2.5,
+        0.5
+      ],
+      "world_face_normal": [
+        1,
+        0,
+        0
+      ],
+      "nominal_stop_world": {
+        "x": -14.44,
+        "y": -2.5,
+        "yaw_deg": 180
+      },
+      "approach_and_exit_world_xy": [
+        -12,
+        -2.5
+      ],
+      "camera": {
+        "world_look_direction": [
+          -1,
+          0,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": []
+    },
+    {
+      "id": "R04",
+      "zone": "receiving",
+      "status": "planned",
+      "mount": "Dispatch bench end frame",
+      "panel_prim": "/World/Stations/R04",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        -16.32,
+        0.55,
+        0.5
+      ],
+      "world_face_normal": [
+        1,
+        0,
+        0
+      ],
+      "nominal_stop_world": {
+        "x": -14.44,
+        "y": 0.55,
+        "yaw_deg": 180
+      },
+      "approach_and_exit_world_xy": [
+        -12,
+        0.55
+      ],
+      "camera": {
+        "world_look_direction": [
+          -1,
+          0,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": []
+    },
+    {
+      "id": "E01",
+      "zone": "electrical",
+      "status": "planned",
+      "mount": "Switchboard lineup plinth A",
+      "panel_prim": "/World/Stations/E01",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        -8.8,
+        9.27,
+        0.5
+      ],
+      "world_face_normal": [
+        0,
+        -1,
+        0
+      ],
+      "nominal_stop_world": {
+        "x": -8.8,
+        "y": 7.39,
+        "yaw_deg": 90
+      },
+      "approach_and_exit_world_xy": [
+        -6.5,
+        7.39
+      ],
+      "camera": {
+        "world_look_direction": [
+          0,
+          1,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": []
+    },
+    {
+      "id": "E02",
+      "zone": "electrical",
+      "status": "equipped",
+      "mount": "Control panel plinth",
+      "panel_prim": "/World/Stations/E02",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        -6.5,
+        9.27,
+        0.5
+      ],
+      "world_face_normal": [
+        0,
+        -1,
+        0
+      ],
+      "nominal_stop_world": {
+        "x": -6.5,
+        "y": 7.39,
+        "yaw_deg": 90
+      },
+      "approach_and_exit_world_xy": [
+        -6.5,
+        6.5
+      ],
+      "camera": {
+        "world_look_direction": [
+          0,
+          1,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": [
+        "E02T",
+        "E02G",
+        "E02H",
+        "E02C"
+      ]
+    },
+    {
+      "id": "E03",
+      "zone": "electrical",
+      "status": "planned",
+      "mount": "Switchboard lineup plinth C",
+      "panel_prim": "/World/Stations/E03",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        -3.9,
+        9.27,
+        0.5
+      ],
+      "world_face_normal": [
+        0,
+        -1,
+        0
+      ],
+      "nominal_stop_world": {
+        "x": -3.9,
+        "y": 7.39,
+        "yaw_deg": 90
+      },
+      "approach_and_exit_world_xy": [
+        -6.5,
+        7.39
+      ],
+      "camera": {
+        "world_look_direction": [
+          0,
+          1,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": []
+    },
+    {
+      "id": "E04",
+      "zone": "electrical",
+      "status": "planned",
+      "mount": "Service bench end frame",
+      "panel_prim": "/World/Stations/E04",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        -1.55,
+        9.27,
+        0.5
+      ],
+      "world_face_normal": [
+        0,
+        -1,
+        0
+      ],
+      "nominal_stop_world": {
+        "x": -1.55,
+        "y": 7.39,
+        "yaw_deg": 90
+      },
+      "approach_and_exit_world_xy": [
+        -6.5,
+        7.39
+      ],
+      "camera": {
+        "world_look_direction": [
+          0,
+          1,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": []
+    },
+    {
+      "id": "P01",
+      "zone": "water",
+      "status": "equipped",
+      "mount": "Pump A skid instrument bridge",
+      "panel_prim": "/World/Stations/P01",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        -2.85,
+        1.6,
+        0.5
+      ],
+      "world_face_normal": [
+        0,
+        1,
+        0
+      ],
+      "nominal_stop_world": {
+        "x": -2.85,
+        "y": 3.48,
+        "yaw_deg": -90
+      },
+      "approach_and_exit_world_xy": [
+        -3.85,
+        3.48
+      ],
+      "camera": {
+        "world_look_direction": [
+          0,
+          -1,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": [
+        "P01T",
+        "P01G",
+        "P01H",
+        "P01C"
+      ]
+    },
+    {
+      "id": "P02",
+      "zone": "water",
+      "status": "planned",
+      "mount": "Pump A discharge manifold interface",
+      "panel_prim": "/World/Stations/P02",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        -0.85,
+        1.6,
+        0.5
+      ],
+      "world_face_normal": [
+        0,
+        1,
+        0
+      ],
+      "nominal_stop_world": {
+        "x": -0.85,
+        "y": 3.48,
+        "yaw_deg": -90
+      },
+      "approach_and_exit_world_xy": [
+        -1.85,
+        3.48
+      ],
+      "camera": {
+        "world_look_direction": [
+          0,
+          -1,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": []
+    },
+    {
+      "id": "P03",
+      "zone": "water",
+      "status": "equipped",
+      "mount": "Pump B skid instrument bridge",
+      "panel_prim": "/World/Stations/P03",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        1.25,
+        1.6,
+        0.5
+      ],
+      "world_face_normal": [
+        0,
+        1,
+        0
+      ],
+      "nominal_stop_world": {
+        "x": 1.25,
+        "y": 3.48,
+        "yaw_deg": -90
+      },
+      "approach_and_exit_world_xy": [
+        0.25,
+        3.48
+      ],
+      "camera": {
+        "world_look_direction": [
+          0,
+          -1,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": [
+        "P03T",
+        "P03G",
+        "P03H",
+        "P03C"
+      ]
+    },
+    {
+      "id": "P04",
+      "zone": "water",
+      "status": "planned",
+      "mount": "Water storage skid return header",
+      "panel_prim": "/World/Stations/P04",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        3.25,
+        1.6,
+        0.5
+      ],
+      "world_face_normal": [
+        0,
+        1,
+        0
+      ],
+      "nominal_stop_world": {
+        "x": 3.25,
+        "y": 3.48,
+        "yaw_deg": -90
+      },
+      "approach_and_exit_world_xy": [
+        2.25,
+        3.48
+      ],
+      "camera": {
+        "world_look_direction": [
+          0,
+          -1,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": []
+    },
+    {
+      "id": "V01",
+      "zone": "air",
+      "status": "equipped",
+      "mount": "AHU inlet rack",
+      "panel_prim": "/World/Stations/V01",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        15.43,
+        5.7,
+        0.5
       ],
       "world_face_normal": [
         -1,
         0,
         0
+      ],
+      "nominal_stop_world": {
+        "x": 13.55,
+        "y": 5.7,
+        "yaw_deg": 0
+      },
+      "approach_and_exit_world_xy": [
+        11.1,
+        5.7
+      ],
+      "camera": {
+        "world_look_direction": [
+          1,
+          0,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": [
+        "V01T",
+        "V01G",
+        "V01H",
+        "V01C"
+      ]
+    },
+    {
+      "id": "V02",
+      "zone": "air",
+      "status": "planned",
+      "mount": "Filter service door frame",
+      "panel_prim": "/World/Stations/V02",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        15.43,
+        2.4,
+        0.5
+      ],
+      "world_face_normal": [
+        -1,
+        0,
+        0
+      ],
+      "nominal_stop_world": {
+        "x": 13.55,
+        "y": 2.4,
+        "yaw_deg": 0
+      },
+      "approach_and_exit_world_xy": [
+        11.1,
+        2.4
+      ],
+      "camera": {
+        "world_look_direction": [
+          1,
+          0,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": []
+    },
+    {
+      "id": "V03",
+      "zone": "air",
+      "status": "equipped",
+      "mount": "Compressor switch panel support",
+      "panel_prim": "/World/Stations/V03",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        15.43,
+        -1.0,
+        0.5
+      ],
+      "world_face_normal": [
+        -1,
+        0,
+        0
+      ],
+      "nominal_stop_world": {
+        "x": 13.55,
+        "y": -1.0,
+        "yaw_deg": 0
+      },
+      "approach_and_exit_world_xy": [
+        11.1,
+        -1.0
+      ],
+      "camera": {
+        "world_look_direction": [
+          1,
+          0,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": [
+        "V03T",
+        "V03G",
+        "V03H",
+        "V03C"
+      ]
+    },
+    {
+      "id": "V04",
+      "zone": "air",
+      "status": "planned",
+      "mount": "Receiver drain panel bracket",
+      "panel_prim": "/World/Stations/V04",
+      "panel_size_m": [
+        0.22,
+        1.68,
+        0.95
+      ],
+      "footprint_size_m": [
+        1.15,
+        1.15
+      ],
+      "world_face_center_m": [
+        15.43,
+        -5.1,
+        0.5
+      ],
+      "world_face_normal": [
+        -1,
+        0,
+        0
+      ],
+      "nominal_stop_world": {
+        "x": 13.55,
+        "y": -5.1,
+        "yaw_deg": 0
+      },
+      "approach_and_exit_world_xy": [
+        11.1,
+        -5.1
+      ],
+      "camera": {
+        "world_look_direction": [
+          1,
+          0,
+          0
+        ],
+        "nominal_face_distance_m": 1.553
+      },
+      "instrument_ids": []
+    }
+  ],
+  "verified_stops": "expanded_verified_stops.json",
+  "instruments": [
+    {
+      "id": "R02T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "R02",
+      "prim": "/World/Stations/R02/R02T",
+      "world_face_center_m": [
+        -16.32,
+        -4.835,
+        0.5
       ],
       "scale": {
         "min": 0,
@@ -137,74 +1006,324 @@
       }
     },
     {
-      "id": "GD102",
+      "id": "R02G",
       "kind": "gas",
       "unit": "% LEL",
-      "station_id": "pump",
-      "prim": "/World/Instruments/GD102",
+      "station_id": "R02",
+      "prim": "/World/Stations/R02/R02G",
       "world_face_center_m": [
-        6.67,
-        2.54,
-        0.62
-      ],
-      "world_face_normal": [
-        -1,
-        0,
-        0
+        -16.32,
+        -5.215,
+        0.5
       ]
     },
     {
-      "id": "RH201",
+      "id": "R02H",
       "kind": "humidity",
       "unit": "% RH",
-      "station_id": "vent",
-      "prim": "/World/Instruments/RH201",
+      "station_id": "R02",
+      "prim": "/World/Stations/R02/R02H",
       "world_face_center_m": [
-        6.67,
-        -2.39,
-        0.62
-      ],
-      "world_face_normal": [
-        -1,
-        0,
-        0
+        -16.32,
+        -5.595,
+        0.5
       ]
     },
     {
-      "id": "CD202",
+      "id": "R02C",
       "kind": "carbon_dioxide",
       "unit": "ppm",
-      "station_id": "vent",
-      "prim": "/World/Instruments/CD202",
+      "station_id": "R02",
+      "prim": "/World/Stations/R02/R02C",
       "world_face_center_m": [
-        6.67,
-        -2.91,
-        0.62
+        -16.32,
+        -5.975,
+        0.5
+      ]
+    },
+    {
+      "id": "E02T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "E02",
+      "prim": "/World/Stations/E02/E02T",
+      "world_face_center_m": [
+        -5.935,
+        9.27,
+        0.5
       ],
-      "world_face_normal": [
-        -1,
-        0,
-        0
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "E02G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "E02",
+      "prim": "/World/Stations/E02/E02G",
+      "world_face_center_m": [
+        -6.315,
+        9.27,
+        0.5
+      ]
+    },
+    {
+      "id": "E02H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "E02",
+      "prim": "/World/Stations/E02/E02H",
+      "world_face_center_m": [
+        -6.695,
+        9.27,
+        0.5
+      ]
+    },
+    {
+      "id": "E02C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "E02",
+      "prim": "/World/Stations/E02/E02C",
+      "world_face_center_m": [
+        -7.075,
+        9.27,
+        0.5
+      ]
+    },
+    {
+      "id": "P01T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "P01",
+      "prim": "/World/Stations/P01/P01T",
+      "world_face_center_m": [
+        -3.415,
+        1.6,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "P01G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "P01",
+      "prim": "/World/Stations/P01/P01G",
+      "world_face_center_m": [
+        -3.035,
+        1.6,
+        0.5
+      ]
+    },
+    {
+      "id": "P01H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "P01",
+      "prim": "/World/Stations/P01/P01H",
+      "world_face_center_m": [
+        -2.655,
+        1.6,
+        0.5
+      ]
+    },
+    {
+      "id": "P01C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "P01",
+      "prim": "/World/Stations/P01/P01C",
+      "world_face_center_m": [
+        -2.275,
+        1.6,
+        0.5
+      ]
+    },
+    {
+      "id": "P03T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "P03",
+      "prim": "/World/Stations/P03/P03T",
+      "world_face_center_m": [
+        0.685,
+        1.6,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "P03G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "P03",
+      "prim": "/World/Stations/P03/P03G",
+      "world_face_center_m": [
+        1.065,
+        1.6,
+        0.5
+      ]
+    },
+    {
+      "id": "P03H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "P03",
+      "prim": "/World/Stations/P03/P03H",
+      "world_face_center_m": [
+        1.445,
+        1.6,
+        0.5
+      ]
+    },
+    {
+      "id": "P03C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "P03",
+      "prim": "/World/Stations/P03/P03C",
+      "world_face_center_m": [
+        1.825,
+        1.6,
+        0.5
+      ]
+    },
+    {
+      "id": "V01T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "V01",
+      "prim": "/World/Stations/V01/V01T",
+      "world_face_center_m": [
+        15.43,
+        5.135,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "V01G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "V01",
+      "prim": "/World/Stations/V01/V01G",
+      "world_face_center_m": [
+        15.43,
+        5.515,
+        0.5
+      ]
+    },
+    {
+      "id": "V01H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "V01",
+      "prim": "/World/Stations/V01/V01H",
+      "world_face_center_m": [
+        15.43,
+        5.895,
+        0.5
+      ]
+    },
+    {
+      "id": "V01C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "V01",
+      "prim": "/World/Stations/V01/V01C",
+      "world_face_center_m": [
+        15.43,
+        6.275,
+        0.5
+      ]
+    },
+    {
+      "id": "V03T",
+      "kind": "temperature",
+      "unit": "°C",
+      "station_id": "V03",
+      "prim": "/World/Stations/V03/V03T",
+      "world_face_center_m": [
+        15.43,
+        -1.565,
+        0.5
+      ],
+      "scale": {
+        "min": 0,
+        "max": 120,
+        "sweep_deg": 270
+      }
+    },
+    {
+      "id": "V03G",
+      "kind": "gas",
+      "unit": "% LEL",
+      "station_id": "V03",
+      "prim": "/World/Stations/V03/V03G",
+      "world_face_center_m": [
+        15.43,
+        -1.185,
+        0.5
+      ]
+    },
+    {
+      "id": "V03H",
+      "kind": "humidity",
+      "unit": "% RH",
+      "station_id": "V03",
+      "prim": "/World/Stations/V03/V03H",
+      "world_face_center_m": [
+        15.43,
+        -0.805,
+        0.5
+      ]
+    },
+    {
+      "id": "V03C",
+      "kind": "carbon_dioxide",
+      "unit": "ppm",
+      "station_id": "V03",
+      "prim": "/World/Stations/V03/V03C",
+      "world_face_center_m": [
+        15.43,
+        -0.425,
+        0.5
       ]
     }
   ],
   "future_blockage": {
     "world_bounds_m": [
       [
-        0.5,
-        1.25,
+        4.7,
+        1.4,
         0
       ],
       [
-        1.1,
-        5.0,
+        5.3,
+        5.65,
         1.8
       ]
     ],
-    "location": "north aisle",
+    "location": "north pump aisle",
     "actor_nominal_xy_m": [
-      0.8,
-      2.8
+      5,
+      3.48
     ],
     "active": false
   },
@@ -215,7 +1334,6 @@
   "mapping": {
     "status": "unmapped",
     "source_topic": "/scan",
-    "sensor_frame": "lidar_link",
-    "map_goals_calibrated": false
+    "sensor_frame": "lidar_link"
   }
 }

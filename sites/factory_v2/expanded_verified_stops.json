@@ -1,0 +1,142 @@
+{
+  "run_id": "expanded_verification",
+  "capture_resolution_px": [
+    1280,
+    720
+  ],
+  "evidence_dir": "../../reports/factory_v2/expanded_verification",
+  "stops": [
+    {
+      "id": "R02",
+      "world_xyz_m": [
+        -14.34363,
+        -5.38699,
+        0.30588
+      ],
+      "world_yaw_deg": -176.5297,
+      "world_camera_xyz_m": [
+        -14.67047,
+        -5.4068,
+        0.34658
+      ],
+      "world_camera_forward": [
+        -0.998142,
+        -0.060529,
+        -0.006941
+      ],
+      "lens_to_face_plane_m": 1.6495,
+      "capture_id": "11cf92c0e4794b1da6df95bd2ceef182",
+      "image": "front_R02.png"
+    },
+    {
+      "id": "E02",
+      "world_xyz_m": [
+        -6.49004,
+        7.27437,
+        0.30646
+      ],
+      "world_yaw_deg": 95.6879,
+      "world_camera_xyz_m": [
+        -6.52282,
+        7.60021,
+        0.34678
+      ],
+      "world_camera_forward": [
+        -0.099107,
+        0.995044,
+        -0.008091
+      ],
+      "lens_to_face_plane_m": 1.6698,
+      "capture_id": "e3a40d047a2e4e7ebbbfa99720a6a131",
+      "image": "front_E02.png"
+    },
+    {
+      "id": "P01",
+      "world_xyz_m": [
+        -2.97877,
+        3.39637,
+        0.30547
+      ],
+      "world_yaw_deg": -85.9163,
+      "world_camera_xyz_m": [
+        -2.95472,
+        3.0696,
+        0.34442
+      ],
+      "world_camera_forward": [
+        0.071208,
+        -0.997386,
+        -0.012266
+      ],
+      "lens_to_face_plane_m": 1.4696,
+      "capture_id": "5d37f766be6942418e47ea69fb317966",
+      "image": "front_P01.png"
+    },
+    {
+      "id": "P03",
+      "world_xyz_m": [
+        1.12149,
+        3.40131,
+        0.30415
+      ],
+      "world_yaw_deg": -85.7903,
+      "world_camera_xyz_m": [
+        1.14615,
+        3.07455,
+        0.34278
+      ],
+      "world_camera_forward": [
+        0.073401,
+        -0.997215,
+        -0.013236
+      ],
+      "lens_to_face_plane_m": 1.4745,
+      "capture_id": "4868b7ab25cf4ad8b6055c95e656ef53",
+      "image": "front_P03.png"
+    },
+    {
+      "id": "V01",
+      "world_xyz_m": [
+        13.64405,
+        5.57244,
+        0.30406
+      ],
+      "world_yaw_deg": 3.97,
+      "world_camera_xyz_m": [
+        13.97079,
+        5.59578,
+        0.34374
+      ],
+      "world_camera_forward": [
+        0.99755,
+        0.069231,
+        -0.010034
+      ],
+      "lens_to_face_plane_m": 1.4592,
+      "capture_id": "2e27d2fb8e364e7594663dd0e3fccda2",
+      "image": "front_V01.png"
+    },
+    {
+      "id": "V03",
+      "world_xyz_m": [
+        13.68221,
+        -0.92427,
+        0.30601
+      ],
+      "world_yaw_deg": 5.8482,
+      "world_camera_xyz_m": [
+        14.00796,
+        -0.89091,
+        0.3466
+      ],
+      "world_camera_forward": [
+        0.994769,
+        0.10189,
+        -0.007257
+      ],
+      "lens_to_face_plane_m": 1.422,
+      "capture_id": "222b2e9a1e9847d1954dc44c56a96789",
+      "image": "front_V03.png"
+    }
+  ]
+}

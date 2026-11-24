@@ -6,13 +6,14 @@ from pathlib import Path
 import carb
 import omni.timeline
 import omni.usd
+from omni.kit.viewport.utility import get_viewport_from_window_name
 from pxr import PhysxSchema, Usd, UsdPhysics
 
 
 ROOT = Path(os.environ["GO2_PROJECT_ROOT"]).resolve()
 HERE = ROOT / "tools/isaac"
 current = omni.usd.get_context().get_stage()
-names = ("factory_v2", "factory_v2_blockout")
+names = ("factory_v2", "factory_v2_blockout", "factory_v2_review_before")
 paths = {candidate: ROOT / "scenes" / f"{candidate}.usda" for candidate in names}
 current_path = current.GetRootLayer().realPath if current else ""
 if current_path and Path(current_path).resolve() not in paths.values():
@@ -49,4 +50,8 @@ except Exception as error:
     carb.log_warn(f"Factory V2 ROS attach failed, using local LiDAR: {error!r}")
     await run("navigation_session.py", bridge=False)
 
+viewport = get_viewport_from_window_name()
+overview = "/World/Review/Overview"
+if viewport is not None and stage.GetPrimAtPath(overview):
+    viewport.camera_path = overview
 omni.timeline.get_timeline_interface().play()

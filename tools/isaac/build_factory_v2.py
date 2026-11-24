@@ -5,35 +5,14 @@ import json
 import math
 from pathlib import Path
 
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, UsdUtils
+
+from factory_v2_hall import air_systems, architecture, electrical, frame, receiving, sign, third_party, water
+from factory_v2_layout import (FACE_Z, INSTRUMENT_TYPES, PANEL, POINTS, ROUTES, SPAWN,
+                               STATIONS, evaluation, profile)
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SPAWN = {"position": [-6, -3.2, 0], "yaw_deg": 90}
-WAYPOINTS = {
-    "parking": [-6, -3.2],
-    "bend": [-6, 2.8],
-    "west_split": [-2.6, 2.8],
-    "east_join": [5.15, 2.8],
-    "pump": [5.15, 2.8],
-    "vent": [5.15, -2.65],
-    "east_bypass": [5.15, -3],
-    "west_bypass": [-2.6, -3],
-}
-ROUTES = {
-    "primary": ["parking", "bend", "west_split", "east_join", "vent",
-                "east_join", "west_split", "bend", "parking"],
-    "bypass": ["west_split", "west_bypass", "east_bypass", "east_join"],
-}
-INSTRUMENTS = (
-    ("TI101", "temperature", "°C", "pump", 3.06, "TEMP", 60),
-    ("GD102", "gas", "% LEL", "pump", 2.54, "CH4", 4),
-    ("RH201", "humidity", "% RH", "vent", -2.39, "HUMID", 47),
-    ("CD202", "carbon_dioxide", "ppm", "vent", -2.91, "CO2", 685),
-)
-FACE_X, FACE_Z = 6.67, 0.62
-RADIUS, TRACK_ALLOWANCE = 0.55, 0.30
-BLOCK_MIN, BLOCK_MAX = (0.5, 1.25, 0), (1.1, 5.0, 1.8)
 PALETTE = {
     "concrete": ((0.28, 0.32, 0.34), 0, .85),
     "wall": ((0.57, 0.63, 0.64), 0, .8),
@@ -50,6 +29,11 @@ PALETTE = {
     "lcd": ((.08, .14, .09), 0, .85),
     "digits": ((.42, .89, .52), 0, .8),
     "red": ((.84, .09, .03), 0, .52),
+    "airblue": ((.095, .27, .36), .29, .54),
+    "switchgear": ((.25, .34, .23), .19, .64),
+    "cardboard": ((.49, .31, .16), 0, .83),
+    "panel": ((.16, .24, .27), .18, .62),
+    "rubber": ((.19, .22, .24), 0, .93),
 }
 # Five columns per glyph, seven rows, row-major. All lettering is local geometry.
 FONT = {letter: tuple(int(row, 16) for row in rows.split()) for letter, rows in {
@@ -63,6 +47,7 @@ FONT = {letter: tuple(int(row, 16) for row in rows.split()) for letter, rows in 
     "E":"1F 10 10 1E 10 10 1F", "F":"1F 10 10 1E 10 10 10",
     "G":"0F 10 10 13 11 11 0F", "H":"11 11 11 1F 11 11 11",
     "I":"0E 04 04 04 04 04 0E", "L":"10 10 10 10 10 10 1F",
+    "K":"11 12 14 18 14 12 11",
     "M":"11 1B 15 15 11 11 11", "N":"11 19 15 13 11 11 11",
     "O":"0E 11 11 11 11 11 0E", "P":"1E 11 11 1E 10 10 10",
     "R":"1E 11 11 1E 14 12 11", "S":"0F 10 10 0E 01 01 1E",
@@ -147,7 +132,7 @@ class Scene:
         shape.CreateDoubleSidedAttr(True)
         self.bind(shape, material)
 
-    def label(self, name, xyz, text, height, material):
+    def label(self, name, xyz, text, height, material, floor=False):
         # Front faces point west. Horizontal screen coordinate points toward -Y.
         x, y, z = xyz
         step = height / 7
@@ -161,6 +146,8 @@ class Scene:
                         b = z + (3.5 - row) * step
                         polygons.append([(x, a, b), (x, a - step, b),
                                          (x, a - step, b - step), (x, a, b - step)])
+        if floor:
+            polygons = [[(x+y-u, y+v-z, z) for _, u, v in poly] for poly in polygons]
         self.quads(name, polygons, material)
 
     def camera(self, name, eye, target, focal=22, span=None):
@@ -185,303 +172,227 @@ class Scene:
                 author(option)
         variants.SetVariantSelection(options[0])
 
-    def shell(self):
-        box = self.box
-        box("Structure/Floor", (0, 0, -.125), (16.5, 10.5, .25), "concrete", True)
-        for name, pos, size in (
-            ("North", (0, 5.125, 2.6), (16.5, .25, 5.2)),
-            ("South", (0, -5.125, 2.6), (16.5, .25, 5.2)),
-            ("West", (-8.125, 0, 2.6), (.25, 10, 5.2)),
-            ("East", (8.125, 0, 2.6), (.25, 10, 5.2)),
-            ("Baffle", (-3.85, -2.425, 1.28), (.30, 5.15, 2.56)),
+
+    def layout_markings(self):
+        colors = {"primary": "yellow", "bypass": "lane_blue"}
+        for route, names in ROUTES.items():
+            seen = set()
+            for a, b in zip(names, names[1:]):
+                key = tuple(sorted((a, b)))
+                if key in seen:
+                    continue
+                seen.add(key)
+                for side in (-1, 1):
+                    x1, y1 = POINTS[a]
+                    x2, y2 = POINTS[b]
+                    dx, dy = x2 - x1, y2 - y1
+                    self.box(f"Markings/{route}_{a}_{b}_{side > 0}",
+                             ((x1+x2)/2 + (.7*side if dy else 0),
+                              (y1+y2)/2 + (.7*side if dx else 0), .0011),
+                             (abs(dx) or .065, abs(dy) or .065, .0022), colors[route])
+        for s in STATIONS:
+            x, y = s.stop
+            color = "white" if s.values else "steel"
+            for i, signum in enumerate((-1, 1)):
+                self.box(f"Markings/{s.id}_x{i}", (x+signum*.575, y, .0015), (.04, 1.15, .003), color)
+                self.box(f"Markings/{s.id}_y{i}", (x, y+signum*.575, .0015), (1.15, .04, .003), color)
+            self.label(f"Markings/{s.id}_ID", (x, y, .0022), s.id, .29, color, floor=True)
+
+        for name, x, y, yaw, mat in (
+            ("Main", -4.98, 3.48, 0, "yellow"),
+            ("ToElectrical", -6.50, 4.50, 90, "yellow"),
+            ("SouthEntry", -6.5, 0.02, -90, "lane_blue"),
+            ("SouthWest", -5.04, -4.50, 0, "lane_blue"),
+            ("SouthEast", 8, -1.95, 90, "lane_blue"),
         ):
-            box("Structure/" + name, pos, size, "wall", True)
-        box("Structure/Roof", (0, 0, 5.3), (16.5, 10.5, .24), "wall")
+            angle = math.radians(yaw)
+            c, s = math.cos(angle), math.sin(angle)
+            outline = [(-.36, -.07), (.07, -.07), (.07, -.20), (.38, 0),
+                       (.07, .20), (.07, .07), (-.36, .07)]
+            self.quads(f"Markings/Arrow{name}",
+                       [[(x+u*c-v*s, y+u*s+v*c, .0023) for u, v in outline]], mat)
+        for i in range(6):
+            self.box(f"Markings/DockWear{i}", (-12.9+i*.35, -9.28, .00125),
+                     (.09, .72+(i % 3)*.18, .0025), "rubber")
+        sign(self, "Structure/BlindCornerTag", (-9.68, -.93, .92), 0,
+             "PROCESS", 1.60, height=.18)
+        sign(self, "Structure/SplitTag", (5.0, 5.66, 1.12), 90,
+             "WATER - AIR", 2.02, height=.145)
 
-        for side, xyz, size in (
-            ("North", (0, 4.96, 4.55), (16, .08, .11)),
-            ("South", (0, -4.96, 4.55), (16, .08, .11)),
-            ("West", (-7.96, 0, 4.55), (.08, 9.84, .11)),
-            ("East", (7.96, 0, 4.55), (.08, 9.84, .11)),
-        ):
-            box("Structure/RoofEdge" + side, xyz, size, "wall")
-        box("Parking/Dock", (-6, -4.65, .38), (1.6, .55, .76), "teal", True)
-        for idx, x in enumerate((-1.0, 0.2, 1.4, 2.6)):
-            box(f"Controls/Cabinet{idx}", (x, 4.625, 1.03), (1.15, .75, 2.06), "teal", True)
-        box("Plant/Island/Skid", (1, 0, .36), (5, 2.5, .72), "steel", True)
-        box("Plant/Pump/Base", (7.38, 2.8, .34), (1.24, 1.85, .68), "steel", True)
-        box("Plant/Vent/Base", (7.38, -2.65, .35), (1.24, 1.75, .70), "steel", True)
-        box("Plant/Vent/SpareRackBase", (7.31, -4.43, .33), (1.37, 1.05, .66), "dark", True)
-
-    def equipment(self):
-        box, cylinder = self.box, self.cylinder
-        for y, suffix in ((.66, "A"), (-.66, "B")):
-            prefix = "Plant/Island/Pump" + suffix
-            box(prefix + "/Frame", (.70, y, .77), (2.7, .95, .12), "dark")
-            cylinder(prefix + "/Motor", (.1, y, 1.09), "X", .30, .85, "teal")
-            for i in range(7):
-                cylinder(f"{prefix}/CoolingFin{i}", (-.25 + i * .10, y, 1.09), "X", .318, .028, "teal")
-            cylinder(prefix + "/Coupling", (.64, y, 1.09), "X", .17, .33, "yellow")
-            cylinder(prefix + "/Volute", (1.05, y, 1.09), "X", .36, .38, "teal")
-            cylinder(prefix + "/Suction", (1.91, y, 1.09), "X", .15, 1.45, "blue")
-            for i, x in enumerate((1.26, 1.47, 2.60)):
-                cylinder(f"{prefix}/Union{i}", (x, y, 1.09), "X", .215, .075, "steel")
-            cylinder(prefix + "/Riser", (1.05, y, 1.60), "Z", .14, .92, "orange")
-            cylinder(prefix + "/Valve", (1.05, y, 1.65), "Z", .215, .13, "steel")
-            cylinder(prefix + "/Discharge", (.11, y, 2.04), "X", .14, 2.13, "orange")
-            cylinder(prefix + "/Elbow", (-.91, y, 1.46), "Z", .14, 1.20, "orange")
-            box(prefix + "/PipeSupport", (-.91, y, .89), (.31, .37, .33), "dark")
-            box(prefix + "/SuctionSupport", (2.15, y, .88), (.22, .33, .34), "dark")
-            cylinder(prefix + "/HeaderFlange", (-.54, y, 2.04), "X", .22, .085, "steel")
-        cylinder("Plant/Island/SuctionHeader", (2.61, 0, 1.09), "Y", .20, 1.75, "blue")
-        for y, side in ((1.17, "North"), (-1.17, "South")):
-            for i, x in enumerate((-1.40, -.15, 1.2, 2.5, 3.40)):
-                box(f"Plant/Island/Guard{side}{i}", (x, y, .99), (.10, .10, .58), "yellow")
-            for i, z in enumerate((1.01, 1.25)):
-                box(f"Plant/Island/Rail{side}{i}", (1, y, z), (4.90, .08, .08), "yellow")
-        box("Plant/Island/Panel", (-1.43, 0, 1.41), (.10, .80, .84), "teal")
-        self.label("Plant/Island/PumpTag", (-1.488, 0, 1.48), "P-100", .10, "white")
-        for idx, x in enumerate((-1.0, .2, 1.4, 2.6)):
-            box(f"Controls/Door{idx}", (x, 4.257, 1.14), (.98, .022, 1.62), "steel")
-            box(f"Controls/Indicator{idx}", (x, 4.239, 1.63), (.22, .016, .095), "yellow")
-            box(f"Controls/Riser{idx}", (x, 4.84, 2.81), (.13, .15, 1.54), "dark")
-        box("Controls/HighTray", (1.2, 4.80, 3.63), (11.6, .28, .15), "steel")
-        box("Controls/EastTray", (7.82, 1.49, 3.63), (.25, 6.7, .15), "steel")
-        for idx, y in enumerate((-2.65, 2.8)):
-            box(f"Controls/EastDrop{idx}", (7.83, y, 2.28), (.13, .13, 2.6), "dark")
-
-        cylinder("Plant/Pump/Manifold", (7.09, 2.8, .86), "Y", .16, 1.60, "blue")
-        for i, y in enumerate((2.17, 3.39)):
-            cylinder(f"Plant/Pump/Flange{i}", (7.09, y, .86), "Y", .215, .075, "steel")
-            box(f"Plant/Pump/Support{i}", (7.09, y, .73), (.29, .14, .10), "dark")
-        cylinder("Plant/Pump/SupplyRiser", (7.09, 3.35, 1.58), "Z", .14, 1.49, "orange")
-        cylinder("Plant/Pump/Handwheel", (7.09, 3.35, 1.37), "Z", .23, .055, "red")
-        box("Plant/Pump/BayTag", (6.82, 2.80, 1.55), (.12, .84, .25), "dark")
-        self.label("Plant/Pump/BayText", (6.756, 2.80, 1.55), "PUMP", .11, "white")
-        box("Plant/Vent/AHU", (7.32, -2.65, 1.49), (1.27, 1.67, 1.58), "teal")
-        box("Plant/Vent/Intake", (6.675, -2.65, 1.43), (.04, 1.24, .66), "dark")
-        for i in range(9):
-            box(f"Plant/Vent/Louver{i}", (6.645, -2.65, 1.14 + i * .07), (.035, 1.18, .022), "steel")
-        box("Plant/Vent/DuctRise", (7.26, -2.65, 2.81), (.58, .78, 1.10), "steel")
-        box("Plant/Vent/DuctHeader", (7.58, -.77, 3.40), (.63, 4.55, .49), "steel")
-        for i, y in enumerate((-2.75, -1.6, -.45, .7, 1.4)):
-            box(f"Plant/Vent/DuctSeam{i}", (7.58, y, 3.40), (.68, .045, .54), "dark")
-            if i % 2 == 0:
-                box(f"Plant/Vent/DuctHanger{i}", (7.58, y, 4.42), (.05, .055, 1.57), "steel")
-        self.label("Plant/Vent/BayText", (6.68, -2.65, 2.03), "VENT", .11, "white")
-        for idx, y in enumerate((-4.90, -3.96)):
-            for j, x in enumerate((6.68, 7.90)):
-                box(f"Plant/Vent/RackPost{idx}{j}", (x, y, 1.22), (.08, .08, 2.44), "orange")
-        for i in range(3):
-            z = .69 + i * .65
-            box(f"Plant/Vent/RackShelf{i}", (7.29, -4.43, z), (1.32, 1.03, .07), "steel")
-            box(f"Plant/Vent/SpareCase{i}", (7.33, -4.44, z + .17), (.70, .66, .28), "dark")
-        for y in (-4.86, -4.48):
-            box("Parking/DockTrim" + str(int(y * -100)), (-6, y, .77), (1.55, .045, .025), "yellow")
-        box("Parking/Status", (-6, -4.366, .56), (.36, .025, .11), "digits")
-        notice = UsdGeom.Xform.Define(self.stage, "/World/Structure/NorthNotice")
-        transform = UsdGeom.XformCommonAPI(notice)
-        transform.SetTranslate((-6, 4.96, 1.04))
-        transform.SetRotate((0, 0, 90))
-        box("Structure/NorthNotice/Plate", (0, 0, 0), (.08, 1.46, .46), "dark")
-        self.label("Structure/NorthNotice/Title", (-.043, 0, .09), "PROCESS", .12, "white")
-        self.label("Structure/NorthNotice/Direction", (-.043, 0, -.10), "TURN RIGHT", .086, "yellow")
-
-
-    def markings(self):
-        for i, (a, b, material) in enumerate((
-            ((-6, -3.6), (-6, 2.8), "yellow"),
-            ((-6, 2.8), (5.15, 2.8), "yellow"),
-            ((-2.6, 2.8), (-2.6, -3), "lane_blue"),
-            ((-2.6, -3), (5.15, -3), "lane_blue"),
-            ((5.15, -3), (5.15, 2.8), "lane_blue"),
-        )):
-            dx, dy = b[0] - a[0], b[1] - a[1]
-            for sign in (-1, 1):
-                shift = sign * .69
-                xyz = ((a[0] + b[0]) / 2 + (shift if dy else 0),
-                       (a[1] + b[1]) / 2 + (shift if dx else 0), .0013)
-                self.box(f"Marking/Lane{i}_{sign > 0}", xyz,
-                         (abs(dx) or .048, abs(dy) or .048, .0026), material)
-        for name in ("parking", "pump", "vent"):
-            x, y = WAYPOINTS[name]
-            for i, sign in enumerate((-1, 1)):
-                self.box(f"Marking/{name}Side{i}", (x + sign * .56, y, .0018), (.045, 1.18, .0036), "white")
-                self.box(f"Marking/{name}End{i}", (x, y + sign * .59, .0018), (1.12, .045, .0036), "white")
-        y = .153
-        for i in range(9):
-            self.box(f"Marking/BaffleStripe{i}", (-3.85, y, .16 + .25 * i), (.30, .018, .12), "yellow")
-
-
-        for name, x, y, yaw, material in (
-            ("Main", -1.50, 2.8, 0, "yellow"),
-            ("BypassSouth", -2.60, 1.6, -90, "lane_blue"),
-            ("BypassEast", -1.10, -3.0, 0, "lane_blue"),
-            ("BypassNorth", 5.15, -1.5, 90, "lane_blue"),
-        ):
-            rad = math.radians(yaw)
-            c, s = math.cos(rad), math.sin(rad)
-            outline = [(-.26, -.047), (.05, -.047), (.05, -.145),
-                       (.28, 0), (.05, .145), (.05, .047), (-.26, .047)]
-            points = [(x + u*c - v*s, y + u*s + v*c, .0016) for u, v in outline]
-            self.quads(f"Marking/Arrow{name}", [points], material)
-
-    def needle(self, path, y, value):
-        a = math.radians(225 - 270 * value / 120)
-        dx, dz = math.cos(a), math.sin(a)
-        x = FACE_X - .004
-        self.quads(path, [[(x, y + dz * .009, FACE_Z + dx * .009),
-                           (x, y - dz * .009, FACE_Z - dx * .009),
-                           (x, y - dx * .142, FACE_Z + dz * .142)]], "red")
-
-    def instruments(self):
-        x, z = FACE_X, FACE_Z
-        for ident, kind, unit, _, y, title, _ in INSTRUMENTS:
-            key = "Instruments/" + ident
+    def instrument_templates(self):
+        self.stage.CreateClassPrim("/World/InstrumentModules")
+        for suffix, kind, unit, title, _ in INSTRUMENT_TYPES:
+            key = "InstrumentModules/" + suffix
+            UsdGeom.Xform.Define(self.stage, "/World/" + key)
             if kind == "temperature":
-                self.cylinder(key + "/Thermowell", (6.94, y, .74), "X", .041, .32, "steel")
-                self.cylinder(key + "/Body", (x + .07, y, z), "X", .207, .136, "dark", True)
-                self.cylinder(key + "/Dial", (x + .005, y, z), "X", .192, .008, "face")
+                self.cylinder(key + "/Body", (.059, 0, 0), "X", .176, .112, "dark")
+                self.cylinder(key + "/Dial", (.004, 0, 0), "X", .161, .006, "face")
                 for i in range(13):
-                    a = math.radians(225 - i * 22.5)
+                    a = math.radians(225 - i*22.5)
                     dx, dz = math.cos(a), math.sin(a)
-                    c = (dx * .167, dz * .167)
-                    e = .019 if i % 3 == 0 else .010
-                    points = [(r * dx - c[0] + t * dz, r * dz - c[1] - t * dx)
-                              for r, t in ((.182, -.003), (.182, .003), (.182 - e, .003), (.182 - e, -.003))]
-                    self.quads(f"{key}/Tick{i}", [[(x - .001, y - c[0] - h, z + c[1] + v)
-                                                   for h, v in points]], "ink")
+                    length = .015 if i % 3 == 0 else .008
+                    self.quads(f"{key}/Tick{i}",
+                               [[(-.001, -r*dx-t*dz, r*dz-t*dx)
+                                 for r, t in ((.153, -.003), (.153, .003),
+                                              (.153-length, .003), (.153-length, -.003))]], "ink")
                     if i % 3 == 0:
-                        self.label(f"{key}/Scale{i}", (x - .001, y - dx * .130, z + dz * .13),
-                                   str(i * 10), .018, "ink")
-                self.label(key + "/Type", (x - .001, y, z - .032), title, .026, "ink")
-                self.label(key + "/Unit", (x - .001, y, z - .071), unit, .035, "ink")
-                self.label(key + "/ID", (x - .001, y, z - .112), ident, .024, "ink")
-                self.cylinder(key + "/Pin", (x - .005, y, z), "X", .013, .007, "dark")
+                        self.label(f"{key}/Scale{i}", (-.002, -dx*.112, dz*.112),
+                                   str(i*10), .021, "ink")
+                self.label(key + "/Type", (-.002, 0, -.035), title, .027, "ink")
+                self.label(key + "/Unit", (-.002, 0, -.076), unit, .031, "ink")
+                self.cylinder(key + "/Pin", (-.005, 0, 0), "X", .011, .009, "dark")
             else:
-                self.box(key + "/Mount", (x + .16, y, z - .18), (.19, .15, .62), "steel")
-                self.box(key + "/Body", (x + .081, y, z), (.16, .46, .35), "dark", True)
-                self.box(key + "/Screen", (x, y, z + .005), (.007, .39, .28), "lcd")
-                self.label(key + "/Type", (x - .005, y, z + .105), title, .035, "white")
-                self.label(key + "/Unit", (x - .005, y, z - .068), unit, .038, "white")
-                self.label(key + "/ID", (x - .005, y, z - .143), ident, .026, "white")
-        self.variant("indication", ("normal", "deviation"), self.indications)
+                self.box(key + "/Body", (.056, 0, 0), (.111, .345, .391), "dark")
+                self.box(key + "/Screen", (0, 0, .012), (.008, .309, .335), "lcd")
+                self.label(key + "/Type", (-.007, 0, .118), title, .040, "white")
+                self.label(key + "/Unit", (-.007, 0, -.076), unit, .044, "white")
+
+    def stations(self, equipped):
+        if equipped:
+            self.instrument_templates()
+        for s in STATIONS:
+            key = "Stations/" + s.id
+            frame(self, key, (*s.face, FACE_Z), s.yaw)
+            depth, width, height = PANEL
+            self.box(key + "/Backboard", (.121, 0, .02), (.038, width, height), "panel", True)
+            for i, side in enumerate((-.64, .64)):
+                self.box(f"{key}/Leg{i}", (.175, side, -.20), (.088, .081, .60), "dark", True)
+                self.box(f"{key}/Foot{i}", (.17, side, -.48), (.20, .23, .04), "steel")
+            self.box(key + "/Busbar", (.198, 0, -.25), (.045, 1.52, .06), "dark")
+            self.label(key + "/Plate", (.107, 0, .329), s.id, .089, "white")
+            if not s.values or not equipped:
+                self.box(key + "/Blank", (.092, 0, 0), (.025, 1.50, .45), "dark")
+                self.label(key + "/Reserve", (.077, 0, 0), "RESERVE", .085, "steel")
+                continue
+            for suffix, kind, _, _, side in INSTRUMENT_TYPES:
+                ident = s.id + suffix
+                path = f"{key}/{ident}"
+                prim = frame(self, path, (0, side, 0)).GetPrim()
+                prim.GetReferences().AddInternalReference(f"/World/InstrumentModules/{suffix}")
+                self.box(path + "/Clamp", (.118, 0, 0), (.028, .29, .31), "steel")
+                self.label(path + "/ID", (-.007, 0, -.231), ident, .033, "white")
+        if equipped:
+            self.variant("indication", ("normal", "deviation"), self.indications)
 
     def indications(self, option):
-        for ident, kind, _, _, y, _, normal in INSTRUMENTS:
-            key = "Instruments/" + ident
-            if kind == "temperature":
-                self.needle(key + "/Needle", y, normal)
-            else:
-                value = 28 if kind == "gas" and option == "deviation" else normal
-                label = f"{value:02}" if kind == "gas" else str(value)
-                self.label(key + "/Reading", (FACE_X - .005, y, FACE_Z + .022),
-                           label, .089, "red" if value != normal else "digits")
+        values = evaluation()[option]
+        for s in STATIONS:
+            for suffix, kind, _, _, _ in INSTRUMENT_TYPES:
+                ident = s.id + suffix
+                if ident not in values:
+                    continue
+                key = f"Stations/{s.id}/{ident}"
+                value = values[ident]
+                if kind == "temperature":
+                    angle = math.radians(225 - 270*value/120)
+                    dx, dz = math.cos(angle), math.sin(angle)
+                    self.quads(key + "/Needle", [[(-.006, dz*.007, dx*.007),
+                                                  (-.006, -dz*.007, -dx*.007),
+                                                  (-.006, -dx*.101, dz*.101)]], "red")
+                else:
+                    text = f"{value:02}" if kind == "gas" else str(value)
+                    self.label(key + "/Reading", (-.007, 0, .020), text, .090,
+                               "red" if kind == "gas" and option == "deviation" else "digits")
 
-    def lights(self):
-        for i, (x, y) in enumerate(((-6, -1.3), (-4.5, 2.5), (-.1, 2.9),
-                                    (3.5, 2.9), (0, -2.8), (5.9, 0))):
-            self.box(f"Fixtures/Fixture{i}", (x, y, 4.81), (1.60, .31, .13), "white")
-            for j, dx in enumerate((-.64, .64)):
-                self.box(f"Fixtures/Stem{i}{j}", (x + dx, y, 5.03), (.055, .055, .38), "steel")
+    @staticmethod
+    def fixture_positions():
+        return [(x, y) for x in (-13.2, -6.0, .0, 6.0, 13.4) for y in (-7.75, -2.6, 3.1, 8.05)]
+
+    def lights(self, task_lights):
+        self.task_lights = task_lights
+        for i, (x, y) in enumerate(self.fixture_positions()):
+            self.box(f"Fixtures/Housing{i}", (x, y, 5.17), (2.52, .36, .13), "white")
+            for j, dx in enumerate((-.86, .86)):
+                self.box(f"Fixtures/Hanger{i}_{j}", (x+dx, y, 5.56), (.055, .055, .78), "steel")
+        if task_lights:
+            for s in STATIONS:
+                if not s.values:
+                    continue
+                key = f"Fixtures/Bench{s.id}"
+                frame(self, key, (*s.face, 0), s.yaw)
+                self.box(key + "/Upright", (.20, .70, 1.36), (.07, .072, .77), "steel")
+                self.box(key + "/Arm", (-.236, .70, 1.76), (.94, .07, .07), "dark")
+                self.box(key + "/Housing", (-.68, .08, 1.79), (.34, 1.30, .087), "dark")
         self.variant("lighting", ("normal", "challenging"), self.lighting)
 
     def lighting(self, option):
-        positions = ((-6, -1.3), (-4.5, 2.5), (-.1, 2.9), (3.5, 2.9), (0, -2.8), (5.9, 0))
-        for i, (x, y) in enumerate(positions):
-            light = UsdLux.RectLight.Define(self.stage, f"/World/Fixtures/Area{i}")
-            light.CreateWidthAttr(1.55)
-            light.CreateHeightAttr(.28)
+        for i, (x, y) in enumerate(self.fixture_positions()):
+            light = UsdLux.RectLight.Define(self.stage, f"/World/Fixtures/Array{i}")
+            light.CreateWidthAttr(2.48)
+            light.CreateHeightAttr(.31)
             light.CreateNormalizeAttr(True)
-            intensity = 11500 if option == "normal" else (1800 if i in (3, 5) else 6100)
-            light.CreateIntensityAttr(intensity)
-            UsdGeom.XformCommonAPI(light).SetTranslate((x, y, 4.73))
-        if option == "challenging":
-            rim = UsdLux.RectLight.Define(self.stage, "/World/Fixtures/RakingLight")
-            rim.CreateWidthAttr(.30)
-            rim.CreateHeightAttr(.60)
-            rim.CreateNormalizeAttr(True)
-            rim.CreateIntensityAttr(3700)
-            rim.CreateColorAttr((1, .76, .52))
-            transform = UsdGeom.XformCommonAPI(rim)
-            transform.SetTranslate((6.40, 3.20, 1.4))
-            transform.SetRotate((30, 15, 0))
+            light.CreateIntensityAttr(16600 if option == "normal" else 8600)
+            UsdGeom.XformCommonAPI(light).SetTranslate((x, y, 5.08))
+        for s in STATIONS:
+            if not s.values or not self.task_lights:
+                continue
+            light = UsdLux.RectLight.Define(self.stage, f"/World/Fixtures/Task{s.id}")
+            light.CreateWidthAttr(.95)
+            light.CreateHeightAttr(.33)
+            light.CreateNormalizeAttr(True)
+            light.CreateIntensityAttr(1550 if option == "normal" else 470)
+            if option == "challenging":
+                light.CreateColorAttr((1, .75, .47))
+            transform = UsdGeom.XformCommonAPI(light)
+            transform.SetTranslate((*s.world(-.68), 1.73))
+            transform.SetRotate((0, -20, s.yaw))
 
     def review(self):
-        self.camera("Plan", (0, 0, 4.65), (0, 0, 0), span=20.2)
-        self.camera("Overview", (-7.7, 4.6, 4.67), (1.45, -.4, 1.2), 16)
-        self.camera("Corridor", (-6, -2.15, .43), (-6, 2.8, .55))
-        self.camera("Bend", (-6, 2.8, .43), (-1.5, 2.4, .55))
-        self.camera("BypassEntry", (-2.6, 2.8, .43), (-2.35, -.1, .58))
-        self.camera("BypassExit", (5.15, -3, .43), (5.15, 2.8, .7))
-
-
-def profile():
-    stations = []
-    for name in ("pump", "vent"):
-        x, y = WAYPOINTS[name]
-        ids = [row[0] for row in INSTRUMENTS if row[3] == name]
-        stations.append({"id": name, "instrument_ids": ids,
-                         "nominal_stop_world": {"x": x, "y": y, "yaw_deg": 0},
-                         "camera": {"world_look_direction": [1, 0, 0],
-                                    "nominal_face_distance_m": round(FACE_X - x - .32715, 3)}})
-    return {
-        "schema_version": 1, "kind": "isaac_scene_review", "site_id": "factory_v2",
-        "scene": "../../scenes/factory_v2.usda",
-        "coordinates": {"frame": "world", "units": "m", "up": "+Z", "yaw": "degrees CCW from +X"},
-        "robot_spawn": SPAWN, "world_waypoints": WAYPOINTS, "routes": ROUTES,
-        "stations": stations,
-        "verified_stops": "verified_stops.json",
-        "instruments": [
-            {"id": ident, "kind": kind, "unit": unit, "station_id": station,
-             "prim": "/World/Instruments/" + ident,
-             "world_face_center_m": [FACE_X, y, FACE_Z], "world_face_normal": [-1, 0, 0],
-             **({"scale": {"min": 0, "max": 120, "sweep_deg": 270}} if kind == "temperature" else {})}
-            for ident, kind, unit, station, y, _, _ in INSTRUMENTS
-        ],
-        "future_blockage": {"world_bounds_m": [BLOCK_MIN, BLOCK_MAX],
-                            "location": "north aisle", "actor_nominal_xy_m": [.8, 2.8], "active": False},
-        "planning_envelope": {"turn_radius_m": RADIUS, "tracking_allowance_m": TRACK_ALLOWANCE},
-        "mapping": {"status": "unmapped", "source_topic": "/scan",
-                    "sensor_frame": "lidar_link", "map_goals_calibrated": False},
-    }
+        self.camera("Plan", (0, 0, 4.91), (0, 0, 0), span=41.1)
+        self.camera("Overview", (-13.5, 2.2, 5.10), (4.5, -.5, 1.2), 15)
+        self.camera("Receiving", (-11.9, -7.72, .45), (-12.4, .5, 1.05), 21)
+        self.camera("Dock", (-13.3, -4.15, .51), (-12, -10.43, 1.58), 17)
+        self.camera("Electrical", (-6.5, 4.10, .46), (-6.45, 9.2, 1.15), 22)
+        self.camera("Water", (-6.35, 3.48, .47), (1.25, .82, 1.47), 18)
+        self.camera("StationDetail", (-2.85, 3.153, .35), (-2.85, 1.6, .35), 14.15)
+        self.camera("Air", (12.5, -.55, .46), (15.50, 3.4, 1.52), 17)
+        self.camera("Split", (-7.85, 1.95, .46), (.0, 2.75, .84), 19)
+        self.camera("Bypass", (8.0, -4.50, .46), (-3.0, -3.55, .94), 17)
 
 
 def json_text(value):
     return json.dumps(value, indent=2, ensure_ascii=False) + "\n"
 
 
-def build_files(blockout):
+def build_files(blockout, review_baseline=False):
     scene = Scene()
-    scene.shell()
-    scene.markings()
-    scene.lights()
+    architecture(scene)
+    scene.layout_markings()
+    scene.stations(not blockout)
+    if not blockout:
+        for fit in (receiving, electrical, water, air_systems):
+            fit(scene)
+        if not review_baseline:
+            third_party(scene, ROOT)
+    scene.lights(not (blockout or review_baseline))
     scene.review()
-    if blockout:
-        return {Path("scenes/factory_v2_blockout.usda"): scene.stage.GetRootLayer().ExportToString().rstrip() + "\n",
-                Path("scenes/factory_v2_blockout_meta.json"): json_text({"robot_spawn": SPAWN})}
-    scene.equipment()
-    scene.instruments()
-    evaluation = {
-        "purpose": "Simulated reference only. Conditional values for the test bench.",
-        "normal": {row[0]: row[-1] for row in INSTRUMENTS},
-        "deviation": {row[0]: 28 if row[1] == "gas" else row[-1] for row in INSTRUMENTS},
+    name = ("factory_v2_blockout" if blockout else
+            "factory_v2_review_before" if review_baseline else "factory_v2")
+    layer = Sdf.Layer.CreateAnonymous("factory.usda")
+    layer.TransferContent(scene.stage.GetRootLayer())
+    # Resolve assets during authoring and save checkout-relative references for runtime.
+    prefix = ROOT.as_posix() + "/assets/"
+    UsdUtils.ModifyAssetPaths(layer, lambda path: "../assets/" + path[len(prefix):]
+                              if path.startswith(prefix) else path)
+    files = {
+        Path(f"scenes/{name}.usda"): layer.ExportToString().rstrip() + "\n",
+        Path(f"scenes/{name}_meta.json"): json_text({"robot_spawn": SPAWN}),
     }
-    return {
-        Path("scenes/factory_v2.usda"): scene.stage.GetRootLayer().ExportToString().rstrip() + "\n",
-        Path("scenes/factory_v2_meta.json"): json_text({"robot_spawn": SPAWN}),
-        Path("sites/factory_v2/site.json"): json_text(profile()),
-        Path("sites/factory_v2/evaluation.json"): json_text(evaluation),
-    }
+    if not (blockout or review_baseline):
+        files[Path("sites/factory_v2/site.json")] = json_text(profile())
+        files[Path("sites/factory_v2/evaluation.json")] = json_text(evaluation())
+    return files
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="compare against checked-in outputs")
-    parser.add_argument("--blockout", action="store_true", help="build the initial geometry for a walk")
+    sizing = parser.add_mutually_exclusive_group()
+    sizing.add_argument("--blockout", action="store_true", help="build an architectural blockout")
+    sizing.add_argument("--review-baseline", action="store_true", help="export before task lighting")
     parser.add_argument("--output-dir", type=Path, default=ROOT)
     args = parser.parse_args()
-    for relative, content in build_files(args.blockout).items():
+    for relative, content in build_files(args.blockout, args.review_baseline).items():
         path = args.output_dir / relative
         if args.check:
             if not path.exists() or path.read_text(encoding="utf-8") != content:

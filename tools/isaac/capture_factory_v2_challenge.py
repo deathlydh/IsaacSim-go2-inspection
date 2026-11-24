@@ -1,4 +1,4 @@
-"""Capture stationary lighting and framing replays and restore the normal V2 session.
+"""Capture a stationary lighting replay and restore the normal V2 session.
 
 The pose is seeded from the recorded stop. This capture is a separate stationary
 episode because recomposing variants in Play can invalidate PhysX tensors in 6.1.
@@ -31,9 +31,9 @@ folder = (reports / (run_id if "run_id" in dir() else "review")).resolve()
 if not folder.is_relative_to(reports):
     raise ValueError("run_id must identify a folder inside reports/factory_v2")
 walk = json.loads((folder / "walk.json").read_text(encoding="utf-8"))
-nominal = walk["stations"]["pump"]["robot_pose_world"]
-profile = json.loads((root / "sites/factory_v2/site.json").read_text(encoding="utf-8"))
-vent = next(item["nominal_stop_world"] for item in profile["stations"] if item["id"] == "vent")
+station_id = station if "station" in dir() else "P01"
+nominal = walk["stations"][station_id]["robot_pose_world"]
+
 
 async def execute(name, **args):
     path = root / "tools/isaac" / name
@@ -116,8 +116,7 @@ async def capture(station, name, x, y, yaw_deg, lighting, indication):
     print(path)
 
 try:
-    await capture("pump", "challenging", nominal["x"], nominal["y"],
+    await capture(station_id, "challenging", nominal["x"], nominal["y"],
                   math.degrees(nominal["yaw"]), "challenging", "deviation")
-    await capture("vent", "framing", vent["x"] - .20, vent["y"], vent["yaw_deg"], "normal", "normal")
 finally:
     await restore()
