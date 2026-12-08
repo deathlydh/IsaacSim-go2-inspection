@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import ast
+import asyncio
+import io
 import json
 import math
 import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
+import time
 import unittest
+import urllib.error
+import urllib.request
 
 import cv2
 import numpy as np
@@ -614,6 +620,445 @@ class TestRealismV31LayoutPTZAndLiveController(unittest.TestCase):
         cf.check_instruments(stage, profile, False)
         cf.check_humanoid_and_dock(stage, profile)
         cf.check_raised_layout_and_no_overlap(stage, profile)
+
+
+class TestLiveCameraHttpAndWalkController(unittest.TestCase):
+    def test_camera_http_server_endpoints_idempotency_and_clean_stop(self):
+        from tools.isaac.live_scene_controller import (
+            start_camera_http_server,
+            stop_camera_http_server,
+        )
+
+        # Ensure clean slate on singleton attr
+        stop_camera_http_server()
+        try:
+            res = start_camera_http_server(port=0, host="127.0.0.1", fps=8.0, quality=82, attach_kit_stream=False)
+            self.assertTrue(res["ok"])
+            self.assertTrue(res["running"])
+            port = res["port"]
+            self.assertGreater(port, 0)
+            srv = getattr(sys, "_go2_camera_http_server", None)
+            self.assertIsNotNone(srv)
+
+            # Idempotent start on same port keeps same singleton
+            res_again = start_camera_http_server(port=port, host="127.0.0.1", fps=8.0, quality=82, attach_kit_stream=False)
+            self.assertTrue(res_again["ok"])
+            self.assertTrue(res_again.get("already_running"))
+            self.assertIs(getattr(sys, "_go2_camera_http_server", None), srv)
+
+            # Before first frame: /latest.jpg returns 503, /status returns frames=0, age_s=None
+            with self.assertRaises(urllib.error.HTTPError) as ctx_503:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/latest.jpg", timeout=2.0)
+            self.assertEqual(ctx_503.exception.code, 503)
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=2.0) as resp:
+                self.assertEqual(resp.status, 200)
+                st0 = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(st0["ok"])
+                self.assertEqual(st0["port"], port)
+                self.assertEqual(st0["frames"], 0)
+                self.assertIsNone(st0["age_s"])
+                self.assertEqual(st0["width"], 0)
+                self.assertEqual(st0["height"], 0)
+
+            # Update frame and verify /latest.jpg 200 image/jpeg + headers + decoded image
+            rgb = np.zeros((240, 320, 3), dtype=np.uint8)
+            rgb[:, :160] = (20, 110, 240)
+            rgb[:, 160:] = (240, 170, 20)
+            self.assertTrue(srv.update_frame(rgb))
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/latest.jpg?overlay=0", timeout=2.0) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("Content-Type"), "image/jpeg")
+                self.assertEqual(resp.headers.get("Cache-Control"), "no-store")
+                body = resp.read()
+                self.assertEqual(int(resp.headers.get("Content-Length", "0")), len(body))
+                self.assertTrue(body.startswith(b"\xff\xd8"))
+                dec = np.asarray(Image.open(io.BytesIO(body)).convert("RGB"))
+                self.assertEqual(dec.shape, (240, 320, 3))
+                self.assertGreater(float(dec[:, :120, 2].mean()), float(dec[:, :120, 0].mean()) + 100.0)
+                self.assertGreater(float(dec[:, 200:, 0].mean()), float(dec[:, 200:, 2].mean()) + 100.0)
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=2.0) as resp:
+                st1 = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(st1["ok"])
+                self.assertEqual(st1["frames"], 1)
+                self.assertIsNotNone(st1["age_s"])
+                self.assertGreaterEqual(st1["age_s"], 0.0)
+                self.assertEqual(st1["width"], 320)
+                self.assertEqual(st1["height"], 240)
+                self.assertIsInstance(st1["fps"], float)
+
+            # Thread-safe concurrent updates + reads produce zero errors
+            errors: list[Exception] = []
+
+            def writer():
+                try:
+                    for k in range(10):
+                        frame = np.full((120, 160, 3), (k * 20, 100, 200), dtype=np.uint8)
+                        srv.update_frame(frame)
+                        time.sleep(0.005)
+                except Exception as exc:
+                    errors.append(exc)
+
+            def reader():
+                try:
+                    for _ in range(10):
+                        with urllib.request.urlopen(f"http://127.0.0.1:{port}/latest.jpg", timeout=2.0) as r:
+                            self.assertEqual(r.status, 200)
+                            self.assertTrue(r.read().startswith(b"\xff\xd8"))
+                except Exception as exc:
+                    errors.append(exc)
+
+            t_w = threading.Thread(target=writer)
+            t_r = threading.Thread(target=reader)
+            t_w.start()
+            t_r.start()
+            t_w.join(timeout=5.0)
+            t_r.join(timeout=5.0)
+            self.assertEqual(errors, [])
+
+            # Clean stop releases singleton and closes port
+            stopped = stop_camera_http_server()
+            self.assertTrue(stopped["ok"])
+            self.assertTrue(stopped["stopped"])
+            self.assertIsNone(getattr(sys, "_go2_camera_http_server", None))
+            with self.assertRaises(Exception):
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=0.5)
+        finally:
+            stop_camera_http_server()
+
+    def test_lidar_forward_obstacle_and_world_downsampling(self):
+        from tools.isaac.live_scene_controller import (
+            _quat_wxyz_to_rot,
+            analyze_forward_lidar_obstacle,
+            downsample_lidar_sample_world,
+        )
+
+        class _FakeLidar:
+            def __init__(self):
+                self.first = -math.pi
+                self.increment = math.tau / 720.0
+                self.yaw = 0.0
+                self.quat = (1.0, 0.0, 0.0, 0.0)
+                self.far = 18.0
+
+        lidar = _FakeLidar()
+        ranges = [4.0] * 720
+        hits: list[str | None] = ["/World/Structure/Wall"] * 720
+
+        # Ray at angle 0 (forward): index 360 -> put robot self-hit < 0.35 m
+        ranges[360] = 0.22
+        hits[360] = "/World/Robot/base"
+        # Ray at +2 deg: NaN and inf should be ignored
+        ranges[364] = math.nan
+        ranges[365] = math.inf
+        # Ray at +60 deg (index 480, outside ±32°): closer wall at 0.75 m MUST be ignored by forward sector
+        ranges[480] = 0.75
+        hits[480] = "/World/Structure/SideWall"
+        # Ray at +10 deg (index 380, inside ±32°): Worker01 at 0.98 m MUST be detected!
+        ranges[380] = 0.98
+        hits[380] = "/World/Actors/Worker01/LidarCollider"
+
+        # Robot facing +Y (yaw = +90 deg) at world (2.0, 3.0, 0.5)
+        yaw = math.pi / 2.0
+        basis = _quat_wxyz_to_rot((math.cos(yaw / 2.0), 0.0, 0.0, math.sin(yaw / 2.0)))
+        sample = (1_000_000_000, (2.0, 3.0, 0.5), ranges, hits, 0.001, basis)
+
+        dist, hit_path = analyze_forward_lidar_obstacle(sample, lidar, half_angle_deg=32.0, min_range_m=0.35)
+        self.assertIsNotNone(dist)
+        self.assertAlmostEqual(dist, 0.98, places=4)
+        self.assertEqual(hit_path, "/World/Actors/Worker01/LidarCollider")
+
+        # Downsample 360° scan into <= 90 world [x, y] points
+        pts = downsample_lidar_sample_world(sample, lidar, max_points=90)
+        self.assertLessEqual(len(pts), 90)
+        self.assertGreaterEqual(len(pts), 80)
+        for px, py in pts:
+            self.assertTrue(math.isfinite(px) and math.isfinite(py))
+            # Radius from origin (2.0, 3.0) must be >= 0.70 m (self-hit at 0.22 m filtered out!)
+            self.assertGreaterEqual(math.hypot(px - 2.0, py - 3.0), 0.70)
+
+    def test_live_walk_controller_reach_obstacle_resume_timeout_and_cancel(self):
+        from inspection.actions import Pose
+        from tools.isaac.live_scene_controller import LiveWalkController, _quat_wxyz_to_rot
+
+        class _SimClock:
+            def __init__(self, t0: float = 100.0):
+                self.t = t0
+
+            def __call__(self) -> float:
+                return self.t
+
+        class _FakeControl:
+            def __init__(self, sess):
+                self.sess = sess
+                self.owner = None
+                self.source = "manual"
+                self.cancel_requested = False
+                self.stop_calls = 0
+
+            def acquire(self, owner, source="route"):
+                self.owner = owner
+                self.source = source
+                self.cancel_requested = False
+
+            def release(self, owner):
+                if self.owner is owner:
+                    self.owner = None
+                    self.source = "manual"
+
+            def stop(self):
+                self.stop_calls += 1
+                self.sess.command[:] = 0.0
+
+            def cancel(self):
+                self.cancel_requested = True
+                self.stop()
+
+        class _FakeLidar:
+            first = -math.pi
+            increment = math.tau / 72.0
+            yaw = 0.0
+            quat = (1.0, 0.0, 0.0, 0.0)
+            far = 18.0
+
+        class _FakeArticulation:
+            def __init__(self, state):
+                self._st = state
+
+            def is_physics_tensor_entity_valid(self):
+                return True
+
+            def get_world_poses(self):
+                half = self._st["yaw"] * 0.5
+                return (
+                    np.array([[self._st["x"], self._st["y"], 0.35]], dtype=np.float64),
+                    np.array([[math.cos(half), 0.0, 0.0, math.sin(half)]], dtype=np.float64),
+                )
+
+            def get_velocities(self):
+                return (
+                    np.array([self._st["vx"], self._st["vy"], 0.0], dtype=np.float64),
+                    np.array([0.0, 0.0, self._st["wz"]], dtype=np.float64),
+                )
+
+        class _FakeSession:
+            def __init__(self, state):
+                self.state = state
+                self.ready = True
+                self.failed = False
+                self.playing = True
+                self.heading_hold = True
+                self._heading_target = state["yaw"]
+                self.command = np.zeros(3, dtype=np.float32)
+                self.control = _FakeControl(self)
+                self.runner = type("Runner", (), {"articulation": _FakeArticulation(state)})()
+                self.navigation = type("Nav", (), {"lidar": _FakeLidar(), "sample": None, "timeline": None})()
+
+        def set_forward_obstacle(sess, dist_m: float | None):
+            ranges = [5.0] * 72
+            hits = ["/World/Structure/Wall"] * 72
+            if dist_m is not None:
+                ranges[36] = float(dist_m)
+                hits[36] = "/World/Actors/Worker01/LidarCollider"
+            yaw = sess.state["yaw"]
+            basis = _quat_wxyz_to_rot((math.cos(yaw / 2.0), 0.0, 0.0, math.sin(yaw / 2.0)))
+            sess.navigation.sample = (1, (sess.state["x"], sess.state["y"], 0.5), ranges, hits, 0.001, basis)
+
+        class _KinematicIO:
+            def __init__(self, sess, ctrl, cfg, clk: _SimClock, on_tick=None):
+                self.sess = sess
+                self.ctrl = ctrl
+                self.cfg = cfg
+                self.clk = clk
+                self.on_tick = on_tick
+                self.dt = 0.2
+
+            def pose(self):
+                s = self.sess.state
+                return Pose(s["x"], s["y"], 0.35, s["yaw"], 0.0)
+
+            def healthy(self):
+                return self.sess.ready and not self.sess.failed
+
+            def cancelled(self):
+                return self.ctrl.cancel_requested
+
+            def command(self, vx, vy, heading):
+                self.sess.command[:] = (vx, vy, 0.0)
+                self.sess.state["vx"] = vx
+                self.sess.state["vy"] = vy
+                # Step robot kinematics smoothly toward target heading & body velocity
+                yaw = self.sess.state["yaw"]
+                diff = (heading - yaw + math.pi) % (2.0 * math.pi) - math.pi
+                step_yaw = max(-0.8, min(0.8, diff))
+                new_yaw = (yaw + step_yaw + math.pi) % (2.0 * math.pi) - math.pi
+                self.sess.state["yaw"] = new_yaw
+                self.sess.state["wz"] = step_yaw / self.dt
+                c, s = math.cos(new_yaw), math.sin(new_yaw)
+                self.sess.state["x"] += (c * vx - s * vy) * self.dt
+                self.sess.state["y"] += (s * vx + c * vy) * self.dt
+
+            def stop(self):
+                self.ctrl.stop()
+                self.sess.state["vx"] = 0.0
+                self.sess.state["vy"] = 0.0
+                self.sess.state["wz"] = 0.0
+
+            def acquire(self, owner):
+                self.ctrl.acquire(owner)
+
+            def release(self, owner):
+                self.ctrl.release(owner)
+
+            def close(self):
+                pass
+
+            async def update(self):
+                self.clk.t += self.dt
+                if self.on_tick is not None:
+                    self.on_tick(self.sess, self.clk.t)
+                await asyncio.sleep(0)
+
+        async def _run_scenarios():
+            # Scenario 1: Normal multi-waypoint walk reaches goal + get_live_state schema & speed (<5 ms)
+            clk1 = _SimClock(100.0)
+            sess1 = _FakeSession({"x": 0.0, "y": 0.0, "yaw": 0.0, "vx": 0.0, "vy": 0.0, "wz": 0.0})
+            set_forward_obstacle(sess1, None)
+            ctrl1 = LiveWalkController(
+                session_provider=lambda: sess1,
+                io_factory=lambda s, c, cfg: _KinematicIO(s, c, cfg, clk1),
+                clock=clk1,
+            )
+            t0 = time.perf_counter()
+            st_pre = ctrl1.get_live_state()
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            self.assertLess(elapsed_ms, 50.0)  # comfortably sub-ms in steady state
+            for key in (
+                "ok", "playing", "ready", "x", "y", "yaw_deg", "vx", "vy", "wz",
+                "walk_status", "walk_error", "obstacle_detected", "obstacle_distance_m",
+                "obstacle_wait_elapsed_s", "camera_http_port", "camera_http_running", "lidar_points_world",
+            ):
+                self.assertIn(key, st_pre)
+            self.assertEqual(st_pre["walk_status"], "idle")
+
+            res1 = ctrl1.start_walk_to([[0.6, 0.0], [1.2, 0.0, 90.0]], max_speed_mps=0.48, pos_tol_m=0.22, yaw_tol_deg=6.0)
+            self.assertTrue(res1["ok"])
+            self.assertEqual(ctrl1.walk_status, "walking")
+            assert ctrl1._task is not None
+            await ctrl1._task
+            self.assertEqual(ctrl1.walk_status, "reached")
+            self.assertEqual(sess1.command.tolist(), [0.0, 0.0, 0.0])
+            st_done = ctrl1.get_live_state()
+            self.assertAlmostEqual(st_done["x"], 1.2, delta=0.25)
+            self.assertAlmostEqual(st_done["yaw_deg"], 90.0, delta=6.0)
+            self.assertGreater(len(st_done["lidar_points_world"]), 0)
+
+            # Scenario 2: Obstacle < 1.15 m stops robot -> clears (>= 1.30 m for >= 0.5 s) before 10 s -> resumes & reaches!
+            clk2 = _SimClock(200.0)
+            sess2 = _FakeSession({"x": 0.0, "y": 0.0, "yaw": 0.0, "vx": 0.0, "vy": 0.0, "wz": 0.0})
+            set_forward_obstacle(sess2, None)
+            saw_waiting = {"flag": False}
+
+            def on_tick_clear(s, t_now):
+                if 200.6 <= t_now < 203.0:
+                    set_forward_obstacle(s, 0.95)
+                else:
+                    set_forward_obstacle(s, None)
+                if ctrl2.walk_status == "obstacle_waiting":
+                    saw_waiting["flag"] = True
+                    self.assertEqual(s.command.tolist(), [0.0, 0.0, 0.0])
+
+            ctrl2 = LiveWalkController(
+                session_provider=lambda: sess2,
+                io_factory=lambda s, c, cfg: _KinematicIO(s, c, cfg, clk2, on_tick=on_tick_clear),
+                clock=clk2,
+            )
+            self.assertTrue(ctrl2.start_walk_to([[1.2, 0.0, 0.0]])["ok"])
+            assert ctrl2._task is not None
+            await ctrl2._task
+            self.assertTrue(saw_waiting["flag"])
+            self.assertEqual(ctrl2.walk_status, "reached")
+            self.assertFalse(ctrl2.obstacle_detected)
+            self.assertEqual(sess2.command.tolist(), [0.0, 0.0, 0.0])
+
+            # Scenario 3: Obstacle < 1.15 m continuously for >= 10.0 s -> blocked_timeout + velocity zeroed!
+            clk3 = _SimClock(300.0)
+            sess3 = _FakeSession({"x": 0.0, "y": 0.0, "yaw": 0.0, "vx": 0.0, "vy": 0.0, "wz": 0.0})
+            set_forward_obstacle(sess3, 0.90)
+            ctrl3 = LiveWalkController(
+                session_provider=lambda: sess3,
+                io_factory=lambda s, c, cfg: _KinematicIO(s, c, cfg, clk3),
+                clock=clk3,
+            )
+            self.assertTrue(ctrl3.start_walk_to([[2.5, 0.0, 0.0]])["ok"])
+            assert ctrl3._task is not None
+            await ctrl3._task
+            self.assertEqual(ctrl3.walk_status, "blocked_timeout")
+            self.assertTrue(ctrl3.obstacle_detected)
+            self.assertGreaterEqual(ctrl3.obstacle_wait_elapsed_s, 10.0)
+            self.assertEqual(sess3.command.tolist(), [0.0, 0.0, 0.0])
+
+            # Scenario 4: stop_walk cancels active walk cleanly and zeros velocity
+            clk4 = _SimClock(400.0)
+            sess4 = _FakeSession({"x": 0.0, "y": 0.0, "yaw": 0.0, "vx": 0.0, "vy": 0.0, "wz": 0.0})
+            set_forward_obstacle(sess4, None)
+            ctrl4 = LiveWalkController(
+                session_provider=lambda: sess4,
+                io_factory=lambda s, c, cfg: _KinematicIO(s, c, cfg, clk4),
+                clock=clk4,
+            )
+            self.assertTrue(ctrl4.start_walk_to([[5.0, 0.0, 0.0]])["ok"])
+            task4 = ctrl4._task
+            assert task4 is not None
+            await asyncio.sleep(0)
+            stop_res = ctrl4.stop_walk(estop=False)
+            self.assertTrue(stop_res["ok"])
+            self.assertEqual(stop_res["walk_status"], "cancelled")
+            try:
+                await task4
+            except asyncio.CancelledError:
+                pass
+            self.assertEqual(ctrl4.walk_status, "cancelled")
+            self.assertEqual(sess4.command.tolist(), [0.0, 0.0, 0.0])
+            # Calling stop_walk when not walking sets status to idle
+            idle_res = ctrl4.stop_walk(estop=False)
+            self.assertEqual(idle_res["walk_status"], "idle")
+
+        asyncio.run(_run_scenarios())
+
+    def test_new_kit_snippets_hot_reload_and_start_factory_v2_hook(self):
+        from adapters.sim_go2 import TcpKitClient
+        from tools.isaac.live_scene_controller import (
+            build_camera_http_snippet,
+            build_get_live_state_snippet,
+            build_start_walk_snippet,
+            build_stop_walk_snippet,
+        )
+
+        snippets = [
+            build_camera_http_snippet("start", port=8765),
+            build_camera_http_snippet("stop"),
+            build_camera_http_snippet("status"),
+            build_start_walk_snippet([[-12.0, -5.4], [-14.14, -5.4, 180.0]]),
+            build_stop_walk_snippet(estop=True),
+            build_get_live_state_snippet(),
+            TcpKitClient.build_camera_http_snippet("start", port=8765),
+            TcpKitClient.build_start_walk_snippet([[-14.14, -8.3, 180.0]]),
+            TcpKitClient.build_stop_walk_snippet(estop=False),
+            TcpKitClient.build_get_live_state_snippet(),
+        ]
+        for snip in snippets:
+            ast.parse(snip)
+            self.assertIn("importlib.reload", snip)
+            self.assertIn("hasattr(_mod,", snip)
+
+        # Verify start_factory_v2.py compiles with top-level await and auto-starts camera HTTP server 8765
+        launcher_src = (ROOT / "tools/isaac/start_factory_v2.py").read_text(encoding="utf-8")
+        compile(launcher_src, "start_factory_v2.py", "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+        self.assertIn("start_camera_http_server(8765)", launcher_src)
+        self.assertIn("carb.log_warn", launcher_src)
 
 
 if __name__ == "__main__":

@@ -55,3 +55,12 @@ overview = "/World/Review/Overview"
 if viewport is not None and stage.GetPrimAtPath(overview):
     viewport.camera_path = overview
 omni.timeline.get_timeline_interface().play()
+try:
+    import sys as _sys
+    for _p in (str(ROOT), str(HERE)):
+        if _p not in _sys.path:
+            _sys.path.insert(0, _p)
+    from tools.isaac.live_scene_controller import start_camera_http_server
+    start_camera_http_server(8765)
+except Exception as error:
+    carb.log_warn(f"Factory V2 live PTZ camera HTTP server failed to start: {error!r}")
