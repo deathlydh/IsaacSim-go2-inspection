@@ -5,12 +5,28 @@ import math
 from pathlib import Path
 import sys
 
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, UsdSkel
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from inspection.adapters.isaac import stage_obstacles
 from inspection.geometry import Clearance, intersects_box
+
+NVIDIA_ASSET_PREFIX = "https://omniverse-content-production.s3-us-west-2.amazonaws.com/"
+WORKER_CHARACTER_PATH = "/World/Actors/Worker01/Character"
+WORKER_SKELETON_PATH = (
+    "/World/Actors/Worker01/Character/male_adult_construction_01/ManRoot/"
+    "male_adult_construction_01/male_adult_construction_01/male_adult_construction_01"
+)
+
+
+def _prim_reference_asset_paths(prim: Usd.Prim) -> list[str]:
+    paths: list[str] = []
+    for spec in prim.GetPrimStack():
+        for ref in spec.referenceList.GetAddedOrExplicitItems():
+            if ref.assetPath:
+                paths.append(ref.assetPath)
+    return paths
 
 
 def check_scene(root, name):
@@ -24,28 +40,46 @@ def check_scene(root, name):
     assert stage.GetPrimAtPath("/PhysicsScene").GetAttribute("physxScene:timeStepsPerSecond").Get() == 200
     if name == "factory_v2":
         assets = root / "assets/third_party/polyhaven"
-        files = {Path(layer.realPath).resolve() for layer in stage.GetUsedLayers()
-                 if layer.realPath and layer != stage.GetRootLayer()}
+        files = {
+            Path(layer.realPath).resolve()
+            for layer in stage.GetUsedLayers()
+            if layer.realPath
+            and not layer.realPath.startswith(("https://", "http://"))
+            and layer != stage.GetRootLayer()
+        }
         expected = set(assets.glob("*/*.usdc"))
         assert len(expected) == 5 and files == expected, (files, expected)
 
-        # Verify ALL shader asset paths (PBR maps, dials, OLEDs, AprilTags, signs) resolve to real files!
+        # Verify ALL local shader asset paths resolve to real files; allow official NVIDIA S3 refs under Worker01/Character
         resolved_textures = 0
         for shader in (UsdShade.Shader(p) for p in stage.Traverse() if p.GetTypeName() == "Shader"):
+            shader_path = str(shader.GetPath())
+            in_nvidia_worker = shader_path.startswith(WORKER_CHARACTER_PATH + "/")
             for prop in shader.GetInputs():
                 attr = prop.GetAttr()
                 if attr.GetTypeName() == Sdf.ValueTypeNames.Asset:
                     asset_val = attr.Get()
+                    if in_nvidia_worker:
+                        raw_path = asset_val.path if asset_val else ""
+                        resolved = asset_val.resolvedPath if asset_val else ""
+                        assert raw_path or resolved, f"Empty NVIDIA worker shader asset: {attr.GetPath()}"
+                        if raw_path.startswith(("http://", "https://")):
+                            assert raw_path.startswith(NVIDIA_ASSET_PREFIX), (
+                                f"Unexpected external shader URL: {attr.GetPath()} -> {raw_path}"
+                            )
+                        continue
                     assert asset_val and asset_val.resolvedPath and Path(asset_val.resolvedPath).is_file(), (
                         f"Unresolved shader asset: {attr.GetPath()} -> {asset_val}"
                     )
                     resolved_textures += 1
         assert resolved_textures >= 40, f"Expected PBR + station textures, found only {resolved_textures}"
 
-        # Verify zero primitive 8-sided UsdGeom.Cylinder remain in our authored geometry (excluding Poly Haven props)
+        # Verify zero primitive 8-sided UsdGeom.Cylinder remain in our authored geometry (excluding Poly Haven & NVIDIA worker)
         raw_cyls = [
             str(p.GetPath()) for p in stage.Traverse()
-            if p.GetTypeName() == "Cylinder" and not str(p.GetPath()).startswith("/World/Props/")
+            if p.GetTypeName() == "Cylinder"
+            and not str(p.GetPath()).startswith("/World/Props/")
+            and not str(p.GetPath()).startswith(WORKER_CHARACTER_PATH + "/")
         ]
         assert not raw_cyls, f"Primitive UsdGeom.Cylinder found instead of smooth meshes: {raw_cyls[:5]}"
     return stage, profile
@@ -131,11 +165,75 @@ def sightline_intersects(start, end, bounds):
 def check_humanoid_and_dock(stage, profile):
     worker = stage.GetPrimAtPath("/World/Actors/Worker01")
     assert worker and worker.IsValid(), "Missing /World/Actors/Worker01"
+    assert worker.GetAttribute("inspection:actorType").Get() == "humanoid_worker"
     assert worker.GetAttribute("inspection:active").Get() is False
+    assert math.isclose(worker.GetAttribute("inspection:heightM").Get(), 1.75, abs_tol=1e-6)
+
+    # Verify NVIDIA Isaac Sim 6.1 character USD reference under /World/Actors/Worker01/Character
+    char_prim = stage.GetPrimAtPath(WORKER_CHARACTER_PATH)
+    assert char_prim and char_prim.IsValid(), f"Missing {WORKER_CHARACTER_PATH}"
+    char_refs = _prim_reference_asset_paths(char_prim)
+    assert any(
+        r.startswith(NVIDIA_ASSET_PREFIX) and r.endswith("male_adult_construction_01_new.usd")
+        for r in char_refs
+    ), f"Missing official NVIDIA construction worker USD reference on {WORKER_CHARACTER_PATH}: {char_refs}"
+
+    # Verify retargeted Idle/Walk SkelAnimation clips and UsdSkelBindingAPI variant switching
+    for anim_name, expected_file in (
+        ("Idle", "stand_idle_loop.skelanim.usd"),
+        ("Walk", "stand_walk_loop.skelanim.usd"),
+    ):
+        anim_prim = stage.GetPrimAtPath(f"/World/Actors/Worker01/Animations/{anim_name}")
+        assert anim_prim and anim_prim.GetTypeName() == "SkelAnimation", f"Missing SkelAnimation: {anim_name}"
+        sa = UsdSkel.Animation(anim_prim)
+        joints = sa.GetJointsAttr().Get()
+        assert joints and len(joints) >= 20, f"Too few joints on {anim_name}: {len(joints) if joints else 0}"
+        assert sa.GetRotationsAttr().Get() and len(sa.GetRotationsAttr().GetTimeSamples()) >= 10
+        src_url = anim_prim.GetAttribute("inspection:sourceAnimationUrl").Get()
+        assert isinstance(src_url, str) and src_url.startswith(NVIDIA_ASSET_PREFIX) and src_url.endswith(expected_file), (
+            f"Invalid sourceAnimationUrl on {anim_name}: {src_url}"
+        )
+
+    vset = worker.GetVariantSet("animation")
+    assert vset.GetVariantNames() == ["idle", "walk"], vset.GetVariantNames()
+    assert vset.GetVariantSelection() == "idle"
+    for mode, expected_target in (
+        ("idle", "/World/Actors/Worker01/Animations/Idle"),
+        ("walk", "/World/Actors/Worker01/Animations/Walk"),
+    ):
+        assert vset.SetVariantSelection(mode)
+        skel_prim = stage.GetPrimAtPath(WORKER_SKELETON_PATH)
+        assert skel_prim and skel_prim.IsValid(), f"Missing skeleton binding override: {WORKER_SKELETON_PATH}"
+        assert skel_prim.HasAPI(UsdSkel.BindingAPI)
+        targets = [str(p) for p in UsdSkel.BindingAPI(skel_prim).GetAnimationSourceRel().GetTargets()]
+        assert targets == [expected_target], (mode, targets)
+    vset.SetVariantSelection("idle")
+
+    # Verify invisible LiDAR collider spans z = 0.16..1.72 m
     collider = stage.GetPrimAtPath("/World/Actors/Worker01/LidarCollider")
     assert collider and collider.HasAPI(UsdPhysics.CollisionAPI)
     bbox = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default", "render", "proxy"]).ComputeWorldBound(collider).ComputeAlignedRange()
     assert bbox.GetMin()[2] <= 0.20 and bbox.GetMax()[2] >= 1.70, (bbox.GetMin()[2], bbox.GetMax()[2])
+
+    # Verify bright ceiling/ambient volume in `normal` vs moody dim `challenging` lighting
+    world = stage.GetDefaultPrim()
+    lset = world.GetVariantSet("lighting")
+    lset.SetVariantSelection("normal")
+    dome_n = UsdLux.DomeLight(stage.GetPrimAtPath("/World/Fixtures/AmbientDome"))
+    up_n = UsdLux.RectLight(stage.GetPrimAtPath("/World/Fixtures/Uplight0"))
+    wash_n = UsdLux.RectLight(stage.GetPrimAtPath("/World/Fixtures/CeilingWash0"))
+    assert dome_n and up_n and wash_n
+    dome_norm_i = dome_n.GetIntensityAttr().Get()
+    up_norm_i = up_n.GetIntensityAttr().Get()
+    wash_norm_i = wash_n.GetIntensityAttr().Get()
+    lset.SetVariantSelection("challenging")
+    dome_chal_i = UsdLux.DomeLight(stage.GetPrimAtPath("/World/Fixtures/AmbientDome")).GetIntensityAttr().Get()
+    up_chal_i = UsdLux.RectLight(stage.GetPrimAtPath("/World/Fixtures/Uplight0")).GetIntensityAttr().Get()
+    wash_chal_i = UsdLux.RectLight(stage.GetPrimAtPath("/World/Fixtures/CeilingWash0")).GetIntensityAttr().Get()
+    lset.SetVariantSelection("normal")
+    assert dome_norm_i > dome_chal_i * 3.0, (dome_norm_i, dome_chal_i)
+    assert up_norm_i > up_chal_i * 5.0, (up_norm_i, up_chal_i)
+    assert wash_norm_i > wash_chal_i * 10.0, (wash_norm_i, wash_chal_i)
 
     # Charging dock components present & clearance from spawn intact
     for sub in ("Dock/Charger", "Dock/Contact", "Dock/Ready", "Dock/RampSlope", "Dock/ChargeFloorPad"):
