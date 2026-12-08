@@ -63,6 +63,30 @@ class Ros2StartRequest(BaseModel):
     mode: Literal["navigation", "mapping"] = "navigation"
 
 
+class CreateMissionV3Request(BaseModel):
+    route_id: int = 1
+    name: str | None = None
+    scenario: str | None = None
+    sim_mode: str | None = None
+    seed: int | None = None
+    auto_start: bool = True
+
+
+class IsaacSyncInstrumentsRequest(BaseModel):
+    sim_mode: str = "realistic"
+    seed: int | None = None
+    run_index: int = 0
+    readings: dict[str, float] | None = None
+    defects: dict[str, str] | None = None
+
+
+class IsaacWorkerRequest(BaseModel):
+    action: Literal["start", "stop"]
+    loop: bool = True
+    hold_s: float = 10.5
+    park: bool = True
+
+
 class EventBroadcastHub:
     """Thread-safe pub-sub hub bridging synchronous DataService events to async WS /ws/events."""
 
@@ -283,6 +307,38 @@ def create_app(
     def post_isaac_probe() -> dict[str, Any]:
         return svc()["system_manager"].probe_isaac_sim()
 
+    @app.get("/api/v1/system/isaac/status")
+    def get_isaac_status() -> dict[str, Any]:
+        return svc()["system_manager"].get_isaac_status()
+
+    @app.post("/api/v1/system/isaac/sync-instruments")
+    def post_isaac_sync_instruments(
+        req: IsaacSyncInstrumentsRequest | None = Body(default=None),
+    ) -> dict[str, Any]:
+        body = req or IsaacSyncInstrumentsRequest()
+        try:
+            return svc()["system_manager"].sync_isaac_instruments(
+                sim_mode=body.sim_mode,
+                seed=body.seed,
+                run_index=body.run_index,
+                readings=body.readings,
+                defects=body.defects,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/v1/system/isaac/worker")
+    def post_isaac_worker(req: IsaacWorkerRequest) -> dict[str, Any]:
+        try:
+            return svc()["system_manager"].control_isaac_worker(
+                action=req.action,
+                loop=req.loop,
+                hold_s=req.hold_s,
+                park=req.park,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
     @app.post("/api/v1/system/ros2/start")
     def post_ros2_start(req: Ros2StartRequest | None = Body(default=None)) -> dict[str, Any]:
         mode = req.mode if req is not None else "navigation"
@@ -383,24 +439,29 @@ def create_app(
 
     @app.get("/api/v1/missions")
     def get_missions(limit: int = Query(default=100, ge=1, le=500)) -> list[dict[str, Any]]:
-        return svc()["db"].list_missions(limit=limit)
+        s = svc()
+        mm: MissionManager = s["mission_manager"]
+        return [mm.enrich_mission(m) or m for m in s["db"].list_missions(limit=limit)]
 
     @app.get("/api/v1/missions/{mission_id}")
     def get_mission_detail(mission_id: int) -> dict[str, Any]:
-        m = svc()["db"].get_mission(mission_id, include_attempts=True)
+        s = svc()
+        m = s["db"].get_mission(mission_id, include_attempts=True)
         if m is None:
             raise HTTPException(status_code=404, detail=f"Mission {mission_id} not found")
-        return m
+        return s["mission_manager"].enrich_mission(m) or m
 
     @app.post("/api/v1/missions")
-    def post_create_mission(req: CreateMissionRequest) -> dict[str, Any]:
+    def post_create_mission(req: CreateMissionV3Request | None = Body(default=None)) -> dict[str, Any]:
+        body = req or CreateMissionV3Request()
         try:
             return svc()["mission_manager"].create_mission(
-                route_id=req.route_id,
-                name=req.name,
-                scenario=req.scenario,
-                seed=req.seed,
-                auto_start=req.auto_start,
+                route_id=body.route_id,
+                name=body.name,
+                scenario=body.scenario,
+                sim_mode=body.sim_mode,
+                seed=body.seed,
+                auto_start=body.auto_start,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))

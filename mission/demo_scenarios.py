@@ -10,6 +10,7 @@ DEMO_SCENARIOS: list[dict[str, Any]] = [
         "title": "Полный штатный обход",
         "subtitle": "16 станций, 64 прибора в ускоренном демонстрационном темпе",
         "category": "nominal",
+        "sim_mode": "normal",
         "tz_ref": "ТЗ §6.2",
         "expected_behavior": (
             "Автономный обход всех 4 зон (Приёмка, Электрощитовая, Водоподготовка, Вентиляция), "
@@ -22,6 +23,7 @@ DEMO_SCENARIOS: list[dict[str, Any]] = [
         "title": "Утечка газа и перегрев",
         "subtitle": "Отклонения warning/alarm на P03G (26.4 % LEL), P04T (86.5 °C) и E03C (1280 ppm)",
         "category": "threshold",
+        "sim_mode": "mixed",
         "tz_ref": "ТЗ §12.5",
         "expected_behavior": (
             "CV достоверно считывает завышенные показания, формирует приоритетные алерты "
@@ -34,6 +36,7 @@ DEMO_SCENARIOS: list[dict[str, Any]] = [
         "title": "Сложный свет и блик (Quality Gate)",
         "subtitle": "Засветка экрана V02H и E02G при сложном освещении → честный unreadable",
         "category": "cv_quality",
+        "sim_mode": "normal",
         "tz_ref": "ТЗ §12.4",
         "expected_behavior": (
             "2 повторные попытки съёмки; при сохранении блика Quality Gate выставляет "
@@ -46,6 +49,7 @@ DEMO_SCENARIOS: list[dict[str, Any]] = [
         "title": "Рабочий на пути (стоп ≥ 1 м + 10 с + объезд)",
         "subtitle": "Человек перекрывает северный проход насосной [5.0, 3.78] → обход по южному коридору",
         "category": "safety",
+        "sim_mode": "normal",
         "tz_ref": "ТЗ §7, §12.1",
         "expected_behavior": (
             "Полная остановка на дистанции ≥ 1.0 м, статус «Ожидает освобождения пути», "
@@ -58,6 +62,7 @@ DEMO_SCENARIOS: list[dict[str, Any]] = [
         "title": "Низкий заряд 18% → док → зарядка → продолжение",
         "subtitle": "Автовозврат при ≤ 20%, стыковка на [-12.0, -8.3], зарядка до 85% и продолжение",
         "category": "battery",
+        "sim_mode": "normal",
         "tz_ref": "ТЗ §12.9",
         "expected_behavior": (
             "После первых станций заряд падает до 18% → «Возвращается на зарядку» → «Заряжается» "
@@ -70,6 +75,7 @@ DEMO_SCENARIOS: list[dict[str, Any]] = [
         "title": "Обрыв связи с пультом + Outbox",
         "subtitle": "Потеря канала с UI на 8 с, автономная работа и досылка без дублей",
         "category": "resilience",
+        "sim_mode": "normal",
         "tz_ref": "ТЗ §12.8",
         "expected_behavior": (
             "Миссия продолжается автономно, измерения и события накапливаются в локальном Outbox "
@@ -82,6 +88,7 @@ DEMO_SCENARIOS: list[dict[str, Any]] = [
         "title": "Ошибка записи в БД + восстановление",
         "subtitle": "Инъекция отказов записи SQLite → буферизация в Outbox → идемпотентный flush",
         "category": "resilience",
+        "sim_mode": "normal",
         "tz_ref": "ТЗ §12.7",
         "expected_behavior": (
             "При отказе записи DataService события и измерения сохраняются в локальный Outbox "
@@ -94,6 +101,7 @@ DEMO_SCENARIOS: list[dict[str, Any]] = [
         "title": "Потеря локализации (3 попытки → эскалация)",
         "subtitle": "Всплеск ковариации AMCL → мгновенный стоп → 3 попытки recovery → вмешательство",
         "category": "safety",
+        "sim_mode": "normal",
         "tz_ref": "ТЗ §7, §12.6",
         "expected_behavior": (
             "Немедленная остановка, 3 попытки восстановления локализации, затем переход в "
@@ -106,6 +114,7 @@ DEMO_SCENARIOS: list[dict[str, Any]] = [
         "title": "Закрытый / снятый прибор",
         "subtitle": "R02G перекрыт (occluded), P01T снят (missing) → 2 повтора → unreadable/not_found",
         "category": "cv_quality",
+        "sim_mode": "normal",
         "tz_ref": "ТЗ §12.3",
         "expected_behavior": (
             "После max_retries=2 система фиксирует value=null, read_status='unreadable'/'not_found', "
@@ -118,6 +127,7 @@ DEMO_SCENARIOS: list[dict[str, Any]] = [
         "title": "Временно недоступная точка",
         "subtitle": "Станция P02 заблокирована → 2 попытки подхода → пропуск с замечанием",
         "category": "navigation",
+        "sim_mode": "normal",
         "tz_ref": "ТЗ §12.2",
         "expected_behavior": (
             "После 2 безуспешных попыток подхода станция P02 помечается как unreachable, "
@@ -130,6 +140,7 @@ DEMO_SCENARIOS: list[dict[str, Any]] = [
         "title": "Аварийная остановка (E-STOP)",
         "subtitle": "Мгновенное обнуление скорости, защёлка E-STOP и переход в вмешательство",
         "category": "safety",
+        "sim_mode": "normal",
         "tz_ref": "ТЗ §10, §12.10",
         "expected_behavior": (
             "Аппаратно-программная защёлка estop_active=true блокирует любое движение "

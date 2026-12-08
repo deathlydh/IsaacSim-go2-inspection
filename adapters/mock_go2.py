@@ -235,6 +235,34 @@ class FallbackInstrumentSimulator:
             vals[f"{sid}G"] = g_val
             vals[f"{sid}H"] = h_val
             vals[f"{sid}C"] = c_val
+
+        if self.mode == "realistic":
+            sids = list(STATION_TAG_MAP.keys())
+            plan_rng = np.random.default_rng((self.seed * 7919 + self.run_index * 104729 + 17) & 0xFFFFFFFF)
+            n_alarms = int(plan_rng.integers(1, 3))
+            n_warnings = int(plan_rng.integers(1, 3))
+            picks = list(plan_rng.choice(sids, size=n_alarms + n_warnings, replace=False))
+            alarm_sufs = list(plan_rng.choice(["T", "G", "C"], size=n_alarms, replace=False))
+            warn_sufs = list(plan_rng.choice(["T", "G", "H", "C"], size=n_warnings, replace=False))
+            for sid, suf in zip(picks[:n_alarms], alarm_sufs):
+                if suf == "T":
+                    vals[f"{sid}T"] = round(float(plan_rng.uniform(86.0, 108.0)), 1)
+                elif suf == "G":
+                    vals[f"{sid}G"] = round(float(plan_rng.uniform(22.0, 38.0)), 1)
+                else:
+                    vals[f"{sid}C"] = float(int(round(plan_rng.uniform(1650.0, 2600.0))))
+            for sid, suf in zip(picks[n_alarms:], warn_sufs):
+                if suf == "T":
+                    vals[f"{sid}T"] = round(float(plan_rng.uniform(68.0, 78.0)), 1)
+                elif suf == "G":
+                    vals[f"{sid}G"] = round(float(plan_rng.uniform(12.0, 18.0)), 1)
+                elif suf == "H":
+                    vals[f"{sid}H"] = round(
+                        float(plan_rng.uniform(21.5, 25.5) if plan_rng.random() < 0.45 else plan_rng.uniform(68.5, 73.5)),
+                        1,
+                    )
+                else:
+                    vals[f"{sid}C"] = float(int(round(plan_rng.uniform(1120.0, 1420.0))))
         return vals
 
     def set_defect(self, instrument_id: str, defect: str | None) -> None:
@@ -250,6 +278,48 @@ class FallbackInstrumentSimulator:
         if instrument_id in self._overrides:
             return self._overrides[instrument_id]
         return self._values.get(instrument_id, 0.0)
+
+    def get_readings_map(self, run_index: int | None = None) -> dict[str, float]:
+        if run_index is None or int(run_index) == self.run_index:
+            out = dict(self._values)
+        else:
+            saved = self.run_index
+            try:
+                self.run_index = int(run_index)
+                out = self._generate_values()
+            finally:
+                self.run_index = saved
+        out.update(self._overrides)
+        return out
+
+    def get_anomalies(self, run_index: int | None = None) -> list[dict[str, Any]]:
+        from backend.models import evaluate_threshold_value
+
+        readings = self.get_readings_map(run_index=run_index)
+        meta = {
+            "T": ("temperature", "°C"),
+            "G": ("gas", "% LEL"),
+            "H": ("humidity", "% RH"),
+            "C": ("carbon_dioxide", "ppm"),
+        }
+        anomalies: list[dict[str, Any]] = []
+        for sid in STATION_TAG_MAP:
+            for suf, (kind, unit) in meta.items():
+                iid = f"{sid}{suf}"
+                val = float(readings.get(iid, 0.0))
+                status = evaluate_threshold_value(kind, val)
+                if status in ("warning", "alarm"):
+                    anomalies.append({
+                        "station": sid,
+                        "station_id": sid,
+                        "instrument_id": iid,
+                        "instrument_type": kind,
+                        "value": val,
+                        "unit": unit,
+                        "status": status,
+                    })
+        anomalies.sort(key=lambda item: (0 if item["status"] == "alarm" else 1, item["instrument_id"]))
+        return anomalies
 
     def get_defect(self, instrument_id: str) -> str | None:
         return self._defects.get(instrument_id)
@@ -752,11 +822,19 @@ class MockGo2Adapter(RobotHAL):
         self._current_station_id: str | None = None
         self._last_frame_rgb: np.ndarray | None = None
         self._last_frame_ts: float = 0.0
+        self._last_capture_pitch_deg: float = 10.5
         self._obstacle_callback: Callable[[str, dict[str, Any]], None] | None = None
+        self._sim_seed: int = int(seed)
+        self._sim_mode: str = "normal"
+        self._sim_run_index: int = 0
 
         self.simulator, self.truth_provider, self.using_real_simulator = create_instrument_simulator(
             seed=seed, mode="normal", run_index=0
         )
+
+    @property
+    def last_capture_pitch_deg(self) -> float:
+        return self._last_capture_pitch_deg
 
     def set_obstacle_callback(self, cb: Callable[[str, dict[str, Any]], None] | None) -> None:
         self._obstacle_callback = cb
@@ -772,6 +850,9 @@ class MockGo2Adapter(RobotHAL):
         lighting: str = "normal",
     ) -> None:
         with self._lock:
+            self._sim_seed = int(seed)
+            self._sim_mode = str(mode)
+            self._sim_run_index = int(run_index)
             self.simulator, self.truth_provider, self.using_real_simulator = create_instrument_simulator(
                 seed=seed, mode=mode, run_index=run_index, defects=defects
             )
@@ -779,6 +860,14 @@ class MockGo2Adapter(RobotHAL):
                 for inst_id, val in value_overrides.items():
                     self.simulator.set_value_override(inst_id, val)
             self._lighting = lighting
+
+    def get_readings_map(self, run_index: int | None = None) -> dict[str, float]:
+        with self._lock:
+            return dict(self.simulator.get_readings_map(run_index=run_index))
+
+    def get_anomalies(self, run_index: int | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            return list(self.simulator.get_anomalies(run_index=run_index))
 
     def get_station_truth(self, station_id: str) -> dict[str, dict[str, Any]]:
         """Return simulation ground truth for backend evaluation (never exposed to cv/)."""
@@ -1181,12 +1270,17 @@ class MockGo2Adapter(RobotHAL):
             eff_lighting = lighting if lighting != "normal" else self._lighting
             sid = station_id or self._current_station_id
             if sid and sid in STATION_TAG_MAP:
+                # Realistic upward PTZ mast pitch tilt (+8.5..+13.5 deg, strictly within +8..+14 deg)
+                # matching Go2 top-deck PTZ looking up at chest-height panels; cleanly rectified by AprilTag+Homography.
+                tag_num = int(STATION_TAG_MAP.get(sid, 1))
+                ptz_pitch_deg = round(8.5 + ((tag_num - 1) % 6) * 1.0, 1)
+                self._last_capture_pitch_deg = ptz_pitch_deg
                 rgb = self.simulator.render_station_frame(
                     station_id=sid,
                     lighting=eff_lighting,
                     yaw_deg=0.0,
-                    pitch_deg=0.0,
-                    distance_m=1.85,
+                    pitch_deg=ptz_pitch_deg,
+                    distance_m=1.88,
                     noise_std=1.2,
                     resolution=(1280, 720),
                 )

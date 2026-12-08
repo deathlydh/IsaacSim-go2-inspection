@@ -139,10 +139,20 @@ class TestBackendAPIAndDatabase(unittest.TestCase):
         self.assertTrue(st["db_ok"])
         self.assertEqual(st["active_user"]["username"], "operator")
 
-        # Isaac probe returns valid JSON even when Isaac Sim is offline
-        pr = self.client.post("/api/v1/system/isaac/probe")
-        self.assertEqual(pr.status_code, 200)
-        self.assertIn("connected", pr.json())
+        # Isaac probe returns valid JSON cleanly without touching live Kit port 8227
+        sys_mgr = self.app.state.services["system_manager"]
+        orig_port = sys_mgr.isaac_port
+        closed_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        closed_sock.bind(("127.0.0.1", 0))
+        closed_port = closed_sock.getsockname()[1]
+        closed_sock.close()
+        try:
+            sys_mgr.isaac_port = closed_port
+            pr = self.client.post("/api/v1/system/isaac/probe")
+            self.assertEqual(pr.status_code, 200)
+            self.assertFalse(pr.json()["connected"])
+        finally:
+            sys_mgr.isaac_port = orig_port
 
         # Mode switch and switch back
         m_resp = self.client.post("/api/v1/system/mode", json={"mode": "real_go2_edu"})
@@ -552,6 +562,258 @@ class TestBackendAPIAndDatabase(unittest.TestCase):
         finally:
             sys_mgr.stop_ros2_stack()
             sys_mgr._wsl_available = orig_wsl
+
+    def test_12_mission_create_sim_mode_and_seed_persistence(self) -> None:
+        # Default POST /api/v1/missions uses sim_mode='realistic' and auto-generates random seed
+        r1 = self.client.post("/api/v1/missions", json={"auto_start": False})
+        self.assertEqual(r1.status_code, 200)
+        m1 = r1.json()
+        self.assertEqual(m1["sim_mode"], "realistic")
+        self.assertIsInstance(m1["seed"], int)
+
+        r2 = self.client.post("/api/v1/missions", json={"auto_start": False, "seed": None})
+        self.assertEqual(r2.status_code, 200)
+        m2 = r2.json()
+        self.assertEqual(m2["sim_mode"], "realistic")
+        self.assertIsInstance(m2["seed"], int)
+        self.assertNotEqual(m1["seed"], m2["seed"])
+
+        # Explicit seed + sim_mode='normal' persisted and returned on GET /missions and GET /missions/{id}
+        r3 = self.client.post(
+            "/api/v1/missions",
+            json={"sim_mode": "normal", "seed": 314159, "auto_start": False},
+        )
+        self.assertEqual(r3.status_code, 200)
+        m3 = r3.json()
+        self.assertEqual(m3["sim_mode"], "normal")
+        self.assertEqual(m3["seed"], 314159)
+
+        detail = self.client.get(f"/api/v1/missions/{m3['id']}").json()
+        self.assertEqual(detail["sim_mode"], "normal")
+        self.assertEqual(detail["seed"], 314159)
+
+        all_missions = {m["id"]: m for m in self.client.get("/api/v1/missions").json()}
+        self.assertEqual(all_missions[m1["id"]]["sim_mode"], "realistic")
+        self.assertEqual(all_missions[m3["id"]]["sim_mode"], "normal")
+
+        # Unsupported sim_mode rejected with 400
+        r_bad = self.client.post(
+            "/api/v1/missions",
+            json={"sim_mode": "invalid_sim_mode", "auto_start": False},
+        )
+        self.assertEqual(r_bad.status_code, 400)
+
+    def test_13_isaac_sync_instruments_and_worker_endpoints_online_and_offline(self) -> None:
+        import json
+        from sim.instrument_simulator import InstrumentSimulator
+
+        sys_mgr = self.app.state.services["system_manager"]
+        executed_snippets: list[str] = []
+
+        class _FakeOnlineKit:
+            connected = True
+            last_error = None
+
+            def execute_python(self, code: str, timeout_s: float | None = None) -> dict:
+                _ = timeout_s
+                executed_snippets.append(code)
+                if "apply_readings_live" in code:
+                    return {
+                        "status": "ok",
+                        "output": json.dumps({
+                            "ok": True,
+                            "updated_analog": 16,
+                            "updated_digital": 48,
+                            "missing": [],
+                            "tex_dir": "scenes/textures/v2/live",
+                        }),
+                    }
+                if "start_worker_patrol" in code:
+                    return {
+                        "status": "ok",
+                        "output": json.dumps({
+                            "ok": True,
+                            "running": True,
+                            "loop": True,
+                            "hold_s": 10.5,
+                            "phase": "crossing_north_aisle",
+                            "position": [5.0, 3.78, 0.0],
+                            "clip": "Walk",
+                        }),
+                    }
+                if "stop_worker_patrol" in code:
+                    return {
+                        "status": "ok",
+                        "output": json.dumps({
+                            "ok": True,
+                            "running": False,
+                            "loop": False,
+                            "hold_s": 10.5,
+                            "phase": "parked",
+                            "position": [5.0, 5.15, 0.0],
+                            "clip": "Idle",
+                        }),
+                    }
+                return {"status": "error", "error": "unexpected snippet"}
+
+        class _FakeOfflineKit:
+            connected = False
+            last_error = "Connection refused (mocked offline)"
+
+            def execute_python(self, code: str, timeout_s: float | None = None) -> dict:
+                _ = code, timeout_s
+                return {"status": "error", "output": "", "error": self.last_error}
+
+        orig_kit = sys_mgr._kit_client
+        try:
+            # --- 1. Online (mocked TcpKitClient, ZERO live 8227 traffic) ---
+            sys_mgr._kit_client = _FakeOnlineKit()
+            r_sync = self.client.post(
+                "/api/v1/system/isaac/sync-instruments",
+                json={"sim_mode": "realistic", "seed": 4242, "run_index": 3},
+            )
+            self.assertEqual(r_sync.status_code, 200)
+            body = r_sync.json()
+            self.assertTrue(body["ok"])
+            self.assertTrue(body["isaac_synced"])
+            self.assertEqual(body["mode"], "isaac")
+            self.assertEqual(body["sim_mode"], "realistic")
+            self.assertEqual(body["seed"], 4242)
+            self.assertEqual(body["updated_count"], 64)
+            self.assertGreaterEqual(len(body["anomalies"]), 2)
+            self.assertLessEqual(len(body["anomalies"]), 4)
+            self.assertIn("from tools.isaac.live_scene_controller import apply_readings_live", executed_snippets[-1])
+            self.assertIn("apply_readings_live(readings_map, defects=defects)", executed_snippets[-1])
+
+            # Verify mock simulator readings were synchronized identically
+            expected_map = InstrumentSimulator(seed=4242, mode="realistic", run_index=3).get_readings_map()
+            self.assertEqual(self.adapter.get_readings_map(), expected_map)
+
+            # Start worker patrol
+            r_w_start = self.client.post(
+                "/api/v1/system/isaac/worker",
+                json={"action": "start", "loop": True, "hold_s": 10.5, "park": True},
+            )
+            self.assertEqual(r_w_start.status_code, 200)
+            ws_body = r_w_start.json()
+            self.assertTrue(ws_body["ok"])
+            self.assertTrue(ws_body["running"])
+            self.assertTrue(ws_body["isaac_synced"])
+            self.assertEqual(ws_body["mode"], "isaac")
+            self.assertEqual(ws_body["clip"], "Walk")
+            self.assertIn("start_worker_patrol(loop=True, hold_s=10.5)", executed_snippets[-1])
+
+            # Status endpoints reflect live worker + last sync state
+            isaac_st = self.client.get("/api/v1/system/isaac/status").json()
+            self.assertTrue(isaac_st["connected"])
+            self.assertTrue(isaac_st["worker"]["running"])
+            self.assertEqual(isaac_st["last_sync"]["seed"], 4242)
+
+            sys_st = self.client.get("/api/v1/system/status").json()
+            self.assertTrue(sys_st["isaac_sim"]["worker"]["running"])
+            self.assertEqual(sys_st["isaac_sim"]["last_sync"]["seed"], 4242)
+
+            # Stop worker patrol
+            r_w_stop = self.client.post(
+                "/api/v1/system/isaac/worker",
+                json={"action": "stop", "park": True},
+            )
+            self.assertEqual(r_w_stop.status_code, 200)
+            self.assertFalse(r_w_stop.json()["running"])
+            self.assertTrue(r_w_stop.json()["isaac_synced"])
+            self.assertIn("stop_worker_patrol(park=True)", executed_snippets[-1])
+
+            # --- 2. Graceful offline fallback when Isaac Sim 8227 is unavailable ---
+            sys_mgr._kit_client = _FakeOfflineKit()
+            r_off = self.client.post("/api/v1/system/isaac/sync-instruments", json={})
+            self.assertEqual(r_off.status_code, 200)
+            off_body = r_off.json()
+            self.assertTrue(off_body["ok"])
+            self.assertFalse(off_body["isaac_synced"])
+            self.assertEqual(off_body["mode"], "mock")
+            self.assertEqual(off_body["sim_mode"], "realistic")
+            self.assertIsInstance(off_body["seed"], int)
+            self.assertEqual(off_body["updated_count"], 64)
+            self.assertGreaterEqual(len(off_body["anomalies"]), 2)
+
+            r_wo_start = self.client.post("/api/v1/system/isaac/worker", json={"action": "start"})
+            self.assertEqual(r_wo_start.status_code, 200)
+            self.assertTrue(r_wo_start.json()["ok"])
+            self.assertTrue(r_wo_start.json()["running"])
+            self.assertFalse(r_wo_start.json()["isaac_synced"])
+            self.assertEqual(r_wo_start.json()["mode"], "mock")
+
+            r_wo_stop = self.client.post("/api/v1/system/isaac/worker", json={"action": "stop"})
+            self.assertEqual(r_wo_stop.status_code, 200)
+            self.assertFalse(r_wo_stop.json()["running"])
+            self.assertEqual(r_wo_stop.json()["mode"], "mock")
+
+            # Validation errors
+            self.assertEqual(
+                self.client.post("/api/v1/system/isaac/sync-instruments", json={"sim_mode": "bogus"}).status_code,
+                400,
+            )
+            self.assertEqual(
+                self.client.post("/api/v1/system/isaac/worker", json={"action": "dance"}).status_code,
+                422,
+            )
+        finally:
+            sys_mgr._kit_client = orig_kit
+
+    def test_14_auto_sync_mission_and_worker_patrol_in_isaac_mode(self) -> None:
+        import json
+
+        sys_mgr = self.app.state.services["system_manager"]
+        mm = self.app.state.services["mission_manager"]
+        snippets: list[str] = []
+
+        class _FakeKit:
+            connected = True
+            last_error = None
+
+            def execute_python(self, code: str, timeout_s: float | None = None) -> dict:
+                _ = timeout_s
+                snippets.append(code)
+                if "apply_readings_live" in code:
+                    return {
+                        "status": "ok",
+                        "output": json.dumps({"ok": True, "updated_analog": 16, "updated_digital": 48, "missing": []}),
+                    }
+                if "start_worker_patrol" in code:
+                    return {"status": "ok", "output": json.dumps({"ok": True, "running": True, "clip": "Walk"})}
+                if "stop_worker_patrol" in code:
+                    return {"status": "ok", "output": json.dumps({"ok": True, "running": False, "clip": "Idle"})}
+                return {"status": "ok", "output": json.dumps({"ok": True})}
+
+        orig_mode = sys_mgr.active_mode
+        orig_kit = sys_mgr._kit_client
+        try:
+            sys_mgr.active_mode = "isaac"
+            sys_mgr._kit_client = _FakeKit()
+
+            # Starting a mission in 'isaac' mode auto-syncs instrument readings to 3D
+            r_m = self.client.post(
+                "/api/v1/missions",
+                json={"sim_mode": "realistic", "seed": 8888, "auto_start": True},
+            )
+            self.assertEqual(r_m.status_code, 200)
+            mid = r_m.json()["id"]
+            self.assertTrue(mm.wait_for_idle(timeout_s=25.0))
+            self.assertTrue(any("apply_readings_live" in s for s in snippets), "Mission start must auto-sync 3D readings")
+            self.assertEqual(sys_mgr.get_isaac_status()["last_sync"]["seed"], 8888)
+
+            # Triggering human_obstacle demo in 'isaac' mode auto-starts worker patrol AND syncs readings
+            snippets.clear()
+            r_demo = self.client.post("/api/v1/demo/trigger", json={"scenario": "human_obstacle"})
+            self.assertEqual(r_demo.status_code, 200)
+            self.assertTrue(mm.wait_for_idle(timeout_s=25.0))
+            self.assertTrue(any("start_worker_patrol" in s for s in snippets), "human_obstacle must auto-start 3D worker")
+            self.assertTrue(any("apply_readings_live" in s for s in snippets), "human_obstacle mission must sync readings")
+            _ = mid
+        finally:
+            sys_mgr.active_mode = orig_mode
+            sys_mgr._kit_client = orig_kit
+            mm.reset_demo_faults(silent=True)
 
 
 if __name__ == "__main__":

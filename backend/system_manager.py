@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
+import secrets
 import shutil
 import socket
 import subprocess
@@ -14,8 +15,10 @@ from typing import Any
 
 from adapters.base import RobotHAL
 from adapters.mock_go2 import MockGo2Adapter
-from backend.database import DataService
+from adapters.sim_go2 import TcpKitClient
+from backend.database import DataService, utc_now_iso
 from mission.manager import MissionManager, get_cv_runtime_stats
+from sim.instrument_simulator import InstrumentSimulator, VALID_MODES
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -88,6 +91,23 @@ class SystemManager:
         self._last_adapter_error: str | None = None
         self._wsl_available: bool = self._detect_wsl()
         self._extra_adapters: dict[str, RobotHAL] = {}
+        self._kit_client: Any = None
+        self._last_instrument_sync: dict[str, Any] | None = None
+        self._worker_state: dict[str, Any] = {
+            "running": False,
+            "loop": True,
+            "hold_s": 10.5,
+            "isaac_synced": False,
+            "mode": "mock",
+            "phase": None,
+            "clip": None,
+            "position": None,
+            "updated_at": None,
+        }
+        self.mission_manager.set_isaac_sync_hooks(
+            on_sync_instruments=self._auto_sync_mission_instruments,
+            on_worker_patrol=self._auto_control_worker_patrol,
+        )
 
     @staticmethod
     def _detect_wsl() -> bool:
@@ -109,6 +129,325 @@ class SystemManager:
             "port": self.isaac_port,
             "scene": "factory_v2",
         }
+
+    def _get_kit_client(self, timeout_s: float = 2.5) -> Any:
+        """Return active TcpKitClient (injected override, active SimGo2Adapter.kit, or fresh client)."""
+        if self._kit_client is not None:
+            return self._kit_client
+        adapter_kit = getattr(self.mission_manager.adapter, "kit", None)
+        if adapter_kit is not None:
+            return adapter_kit
+        return TcpKitClient(self.isaac_host, self.isaac_port, timeout_s=timeout_s)
+
+    def sync_isaac_instruments(
+        self,
+        *,
+        sim_mode: str = "realistic",
+        seed: int | None = None,
+        run_index: int = 0,
+        readings: dict[str, float] | None = None,
+        defects: dict[str, str] | None = None,
+        actor: str | None = None,
+        timeout_s: float = 4.0,
+    ) -> dict[str, Any]:
+        """Update mock simulator readings and sync live 3D Isaac Sim scene if Kit 8227 is reachable."""
+        if sim_mode not in VALID_MODES:
+            raise ValueError(f"Unsupported sim_mode {sim_mode!r}; expected one of {VALID_MODES}")
+
+        user_actor = actor or self.db.get_active_user()["username"]
+        resolved_seed = int(secrets.randbelow(899_999) + 100_000) if seed is None else int(seed)
+        eff_run_index = int(run_index)
+
+        sim = InstrumentSimulator(
+            seed=resolved_seed,
+            mode=sim_mode,
+            run_index=eff_run_index,
+            defects=defects,
+        )
+        clean_overrides: dict[str, float] | None = None
+        if readings:
+            clean_overrides = {}
+            for inst_id, val in readings.items():
+                sim.set_value_override(str(inst_id), float(val))
+                clean_overrides[str(inst_id)] = float(val)
+
+        readings_map = sim.get_readings_map()
+        anomalies = sim.get_anomalies()
+
+        # Immediately update Mock stand simulator so both Mock and 3D share identical live readings
+        self.mock_adapter.reconfigure_simulator(
+            seed=resolved_seed,
+            mode=sim_mode,
+            run_index=eff_run_index,
+            defects=defects,
+            value_overrides=clean_overrides,
+        )
+
+        # Attempt live 3D sync via TcpKitClient using realism-3d's exact live_scene_controller contract
+        snippet = TcpKitClient.build_apply_readings_snippet(
+            readings_map,
+            defects=defects,
+            repo_root=REPO_ROOT,
+        )
+        kit = self._get_kit_client(timeout_s=min(float(timeout_s), 3.0))
+        isaac_synced = False
+        isaac_result: dict[str, Any] | None = None
+        kit_error: str | None = None
+
+        try:
+            resp = kit.execute_python(snippet, timeout_s=max(float(timeout_s), 3.0))
+            if isinstance(resp, dict) and resp.get("status") == "ok":
+                parsed = TcpKitClient._parse_json_output(resp)
+                if isinstance(parsed, dict) and parsed.get("ok") is not False:
+                    isaac_synced = True
+                    isaac_result = parsed
+                else:
+                    kit_error = str((parsed or {}).get("error") or "Некорректный ответ live_scene_controller")
+            else:
+                kit_error = str((resp or {}).get("error") or getattr(kit, "last_error", None) or "Isaac Sim недоступен")
+        except Exception as exc:
+            kit_error = str(exc)
+
+        if isaac_synced:
+            mode = "isaac"
+            updated_analog = int((isaac_result or {}).get("updated_analog", 0))
+            updated_digital = int((isaac_result or {}).get("updated_digital", 0))
+            updated_count = (updated_analog + updated_digital) or len(readings_map)
+            detail = (
+                f"Синхронизировано с Isaac Sim 3D ({updated_count} приборов, "
+                f"режим {sim_mode}, seed={resolved_seed}, аномалий: {len(anomalies)})"
+            )
+        else:
+            mode = "mock"
+            updated_count = len(readings_map)
+            detail = (
+                f"Isaac Sim ({self.isaac_host}:{self.isaac_port}) недоступен — показания обновлены "
+                f"в Mock-стенде ({updated_count} приборов, seed={resolved_seed}, аномалий: {len(anomalies)})"
+            )
+            if kit_error:
+                detail = f"{detail} [{kit_error}]"
+
+        sync_snapshot = {
+            "ts": utc_now_iso(),
+            "sim_mode": sim_mode,
+            "seed": resolved_seed,
+            "run_index": eff_run_index,
+            "isaac_synced": isaac_synced,
+            "mode": mode,
+            "updated_count": updated_count,
+            "anomalies_count": len(anomalies),
+            "anomalies": anomalies,
+            "detail": detail,
+        }
+        with self._lock:
+            self._isaac_connected = isaac_synced
+            self._last_instrument_sync = sync_snapshot
+
+        self.db.record_event(
+            category="operator",
+            severity="info",
+            code="ISAAC_INSTRUMENTS_SYNCED",
+            message=detail,
+            actor=user_actor,
+            payload={
+                "isaac_synced": isaac_synced,
+                "mode": mode,
+                "sim_mode": sim_mode,
+                "seed": resolved_seed,
+                "run_index": eff_run_index,
+                "updated_count": updated_count,
+                "anomalies_count": len(anomalies),
+            },
+            bypass_fault=True,
+        )
+
+        return {
+            "ok": True,
+            "isaac_synced": isaac_synced,
+            "mode": mode,
+            "sim_mode": sim_mode,
+            "seed": resolved_seed,
+            "run_index": eff_run_index,
+            "updated_count": updated_count,
+            "anomalies": anomalies,
+            "detail": detail,
+            "isaac_result": isaac_result,
+        }
+
+    def control_isaac_worker(
+        self,
+        *,
+        action: str,
+        loop: bool = True,
+        hold_s: float = 10.5,
+        park: bool = True,
+        actor: str | None = None,
+        timeout_s: float = 3.5,
+    ) -> dict[str, Any]:
+        """Start or stop live 3D Worker01 patrol in Isaac Sim (with graceful Mock fallback)."""
+        act = str(action).strip().lower()
+        if act not in ("start", "stop"):
+            raise ValueError(f"Unsupported worker action {action!r}; expected 'start' or 'stop'")
+
+        user_actor = actor or self.db.get_active_user()["username"]
+        snippet = TcpKitClient.build_worker_patrol_snippet(
+            act,
+            loop=bool(loop),
+            hold_s=float(hold_s),
+            park=bool(park),
+            repo_root=REPO_ROOT,
+        )
+        kit = self._get_kit_client(timeout_s=min(float(timeout_s), 3.0))
+        isaac_synced = False
+        parsed: dict[str, Any] | None = None
+        kit_error: str | None = None
+
+        try:
+            resp = kit.execute_python(snippet, timeout_s=max(float(timeout_s), 2.5))
+            if isinstance(resp, dict) and resp.get("status") == "ok":
+                out = TcpKitClient._parse_json_output(resp)
+                if isinstance(out, dict) and out.get("ok") is not False:
+                    isaac_synced = True
+                    parsed = out
+                else:
+                    kit_error = str((out or {}).get("error") or "Некорректный ответ контроллера рабочего")
+            else:
+                kit_error = str((resp or {}).get("error") or getattr(kit, "last_error", None) or "Isaac Sim недоступен")
+        except Exception as exc:
+            kit_error = str(exc)
+
+        if isaac_synced:
+            mode = "isaac"
+            running = bool((parsed or {}).get("running", act == "start"))
+            phase = (parsed or {}).get("phase")
+            clip = (parsed or {}).get("clip")
+            position = (parsed or {}).get("position")
+            detail = (
+                f"Ходьба рабочего в 3D-сцене Isaac Sim запущена (цикл={bool(loop)}, пауза {float(hold_s):.1f} с)"
+                if running
+                else "Рабочий в 3D-сцене Isaac Sim остановлен и возвращён в зону ожидания"
+            )
+        else:
+            mode = "mock"
+            running = act == "start"
+            phase = "mock_crossing" if running else "mock_parked"
+            clip = "Walk" if running else "Idle"
+            position = [5.0, 3.78, 0.0] if running else None
+            if running:
+                self.mock_adapter.inject_fault("human_obstacle", {"xy": (5.0, 3.78), "clears_after_s": None})
+            else:
+                self.mock_adapter.inject_fault("clear_obstacle")
+            detail = (
+                "Isaac Sim недоступен — патруль рабочего активирован в автономном стенде Mock"
+                if running
+                else "Isaac Sim недоступен — рабочий остановлен в автономном стенде Mock"
+            )
+            if kit_error:
+                detail = f"{detail} [{kit_error}]"
+
+        worker_snapshot = {
+            "running": running,
+            "loop": bool(loop),
+            "hold_s": float(hold_s),
+            "isaac_synced": isaac_synced,
+            "mode": mode,
+            "phase": phase,
+            "clip": clip,
+            "position": position,
+            "updated_at": utc_now_iso(),
+        }
+        with self._lock:
+            self._isaac_connected = isaac_synced
+            self._worker_state = worker_snapshot
+
+        self.db.record_event(
+            category="operator",
+            severity="info",
+            code="ISAAC_WORKER_START" if running else "ISAAC_WORKER_STOP",
+            message=detail,
+            actor=user_actor,
+            payload={
+                "action": act,
+                "running": running,
+                "isaac_synced": isaac_synced,
+                "mode": mode,
+                "loop": bool(loop),
+                "hold_s": float(hold_s),
+            },
+            bypass_fault=True,
+        )
+
+        return {
+            "ok": True,
+            "action": act,
+            "running": running,
+            "isaac_synced": isaac_synced,
+            "mode": mode,
+            "loop": bool(loop),
+            "hold_s": float(hold_s),
+            "phase": phase,
+            "clip": clip,
+            "position": position,
+            "detail": detail,
+        }
+
+    def get_isaac_status(self) -> dict[str, Any]:
+        """Return live Isaac Sim connection, worker patrol, and last instrument sync status."""
+        with self._lock:
+            return {
+                "connected": self._isaac_connected,
+                "host": self.isaac_host,
+                "port": self.isaac_port,
+                "scene": "factory_v2",
+                "active_mode": self.active_mode,
+                "worker": dict(self._worker_state),
+                "last_sync": dict(self._last_instrument_sync) if self._last_instrument_sync else None,
+            }
+
+    def _auto_sync_mission_instruments(
+        self,
+        *,
+        sim_mode: str,
+        seed: int,
+        run_index: int = 0,
+        readings: dict[str, float] | None = None,
+        defects: dict[str, str] | None = None,
+    ) -> dict[str, Any] | None:
+        """Auto-sync mission readings to live 3D Isaac Sim whenever active_mode == 'isaac'."""
+        with self._lock:
+            if self.active_mode != "isaac":
+                return None
+        return self.sync_isaac_instruments(
+            sim_mode=sim_mode,
+            seed=seed,
+            run_index=run_index,
+            readings=readings,
+            defects=defects,
+            timeout_s=2.5,
+        )
+
+    def _auto_control_worker_patrol(
+        self,
+        *,
+        action: str,
+        loop: bool = True,
+        hold_s: float = 10.5,
+        park: bool = True,
+        only_if_running: bool = False,
+    ) -> dict[str, Any] | None:
+        """Auto-start/stop 3D Worker01 patrol when active_mode == 'isaac'."""
+        with self._lock:
+            if self.active_mode != "isaac":
+                return None
+            if only_if_running and not self._worker_state.get("running", False):
+                return None
+        return self.control_isaac_worker(
+            action=action,
+            loop=loop,
+            hold_s=hold_s,
+            park=park,
+            timeout_s=2.5,
+        )
 
     def _proc_running(self, proc: subprocess.Popen[Any] | None) -> bool:
         return proc is not None and proc.poll() is None
@@ -489,6 +828,8 @@ class SystemManager:
             mode = self.active_mode
             isaac_conn = self._isaac_connected
             last_adapter_err = self._last_adapter_error
+            worker_state = dict(self._worker_state)
+            last_sync = dict(self._last_instrument_sync) if self._last_instrument_sync else None
         telem = self.mission_manager.adapter.get_telemetry()
         if mode == "mock":
             robot_conn = bool(telem.connected)
@@ -505,6 +846,8 @@ class SystemManager:
                 "port": self.isaac_port,
                 "scene": "factory_v2",
                 "message": last_adapter_err,
+                "worker": worker_state,
+                "last_sync": last_sync,
             },
             "ros2_nav2": {
                 "wsl_available": self._wsl_available,

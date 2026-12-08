@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { CameraFeed } from '../components/CameraFeed';
+import { SimModeSeedControl, formatSimModeRu } from '../components/SimModeSeedControl';
 import {
   InstrumentIcon,
   MissionStateBadge,
@@ -50,6 +51,8 @@ export const ActiveMissionView: React.FC = () => {
     startQuickInspection,
     setLightbox,
     openInstrumentHistory,
+    activeMissionSeed,
+    activeMissionSimMode,
   } = useApp();
 
   const [analysisImgMode, setAnalysisImgMode] = useState<'annotated' | 'raw'>('annotated');
@@ -331,6 +334,16 @@ export const ActiveMissionView: React.FC = () => {
                       #{missionId}
                     </span>
                   )}
+                  {activeMissionSeed !== null && (
+                    <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-cyan-500/35 font-mono-num text-[11px] text-cyan-200">
+                      Seed: {activeMissionSeed}
+                    </span>
+                  )}
+                  {activeMissionSimMode && (
+                    <span className="px-2 py-0.5 rounded-md bg-slate-800/80 border border-slate-700 text-[11px] text-slate-300">
+                      {formatSimModeRu(activeMissionSimMode)}
+                    </span>
+                  )}
                 </div>
                 <div className="text-xs text-slate-400 mt-1.5">
                   {telemetry.progress.current_step
@@ -396,6 +409,8 @@ export const ActiveMissionView: React.FC = () => {
             <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
               Управление миссией (разделённые команды)
             </div>
+
+            <SimModeSeedControl compact showActiveSeed={false} />
 
             {/* Intervention banner when required */}
             {isIntervention && missionId && (

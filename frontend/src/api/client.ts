@@ -4,12 +4,16 @@ import type {
   FactoryMapData,
   InspectionReport,
   InstrumentHistoryData,
+  IsaacLiveStatus,
+  IsaacSyncResponse,
+  IsaacWorkerResponse,
   Measurement,
   MissionExecutionReport,
   MissionSummary,
   ReviewStatus,
   RouteItem,
   RouteWaypoint,
+  SimMode,
   Station,
   StationInstrumentSummary,
   SystemEvent,
@@ -141,6 +145,46 @@ export const api = {
     return requestJson('/system/isaac/probe', { method: 'POST' });
   },
 
+  async getIsaacStatus(): Promise<IsaacLiveStatus> {
+    return requestJson<IsaacLiveStatus>('/system/isaac/status');
+  },
+
+  async syncIsaacInstruments(params?: {
+    sim_mode?: SimMode;
+    seed?: number | null;
+    run_index?: number;
+    readings?: Record<string, number> | null;
+    defects?: Record<string, string> | null;
+  }): Promise<IsaacSyncResponse> {
+    return requestJson<IsaacSyncResponse>('/system/isaac/sync-instruments', {
+      method: 'POST',
+      body: JSON.stringify({
+        sim_mode: params?.sim_mode ?? 'realistic',
+        seed: params?.seed ?? null,
+        run_index: params?.run_index ?? 0,
+        readings: params?.readings ?? null,
+        defects: params?.defects ?? null,
+      }),
+    });
+  },
+
+  async controlIsaacWorker(params: {
+    action: 'start' | 'stop';
+    loop?: boolean;
+    hold_s?: number;
+    park?: boolean;
+  }): Promise<IsaacWorkerResponse> {
+    return requestJson<IsaacWorkerResponse>('/system/isaac/worker', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: params.action,
+        loop: params.loop ?? true,
+        hold_s: params.hold_s ?? 10.5,
+        park: params.park ?? true,
+      }),
+    });
+  },
+
   async startRos2(mode: Ros2StackMode = 'navigation'): Promise<Ros2StackResponse> {
     const res = await requestJson<Ros2StackResponse>('/system/ros2/start', {
       method: 'POST',
@@ -221,17 +265,19 @@ export const api = {
   async createMission(params: {
     route_id?: number;
     name?: string;
-    scenario?: string;
-    seed?: number;
+    scenario?: string | null;
+    sim_mode?: SimMode | null;
+    seed?: number | null;
     auto_start?: boolean;
   }): Promise<MissionSummary> {
     const raw = await requestJson<unknown>('/missions', {
       method: 'POST',
       body: JSON.stringify({
         route_id: params.route_id ?? 1,
-        name: params.name ?? `Плановый обход ЦЕХ-2`,
-        scenario: params.scenario ?? 'full_normal',
-        seed: params.seed ?? Math.floor(100 + Math.random() * 899),
+        name: params.name ?? undefined,
+        scenario: params.scenario ?? undefined,
+        sim_mode: params.sim_mode ?? 'realistic',
+        seed: params.seed ?? null,
         auto_start: params.auto_start ?? true,
       }),
     });
@@ -414,10 +460,13 @@ export const api = {
     return normalizeDemoScenarios(raw);
   },
 
-  async triggerDemoScenario(scenario: string): Promise<Record<string, unknown>> {
+  async triggerDemoScenario(
+    scenario: string,
+    params?: Record<string, unknown>
+  ): Promise<Record<string, unknown>> {
     return requestJson('/demo/trigger', {
       method: 'POST',
-      body: JSON.stringify({ scenario }),
+      body: JSON.stringify(params ? { scenario, params } : { scenario }),
     });
   },
 

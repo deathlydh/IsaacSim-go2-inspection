@@ -12,12 +12,14 @@ import type {
   LightboxImage,
   MissionSummary,
   NavView,
+  SimMode,
   Station,
   SystemEvent,
   SystemStatus,
   TelemetryFrame,
   ThresholdConfig,
   ToastMessage,
+  UiSimMode,
 } from '../types/api';
 
 const INITIAL_STATUS: SystemStatus = {
@@ -117,7 +119,16 @@ interface AppContextValue {
   refreshThresholds: () => Promise<void>;
   triggerEstop: () => Promise<void>;
   clearEstop: () => Promise<void>;
-  startQuickInspection: () => Promise<void>;
+  simMode: UiSimMode;
+  setSimMode: (mode: UiSimMode) => void;
+  seedInput: string;
+  setSeedInput: (val: string) => void;
+  parsedSeed: number | null;
+  randomizeSeed: () => number;
+  clearSeed: () => void;
+  activeMissionSeed: number | null;
+  activeMissionSimMode: SimMode | null;
+  startQuickInspection: (opts?: { simMode?: UiSimMode; seed?: number | null }) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -141,9 +152,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [events, setEvents] = useState<SystemEvent[]>([]);
   const [thresholds, setThresholds] = useState<ThresholdConfig[]>(DEFAULT_THRESHOLDS);
   const [demoScenarios, setDemoScenarios] = useState<DemoScenario[]>(FALLBACK_DEMO_SCENARIOS);
+  const [simMode, setSimMode] = useState<UiSimMode>('realistic');
+  const [seedInput, setSeedInput] = useState<string>('');
 
   const lastCompletedRef = useRef<number>(-1);
   const lastStateRef = useRef<string>('idle');
+
+  const parsedSeed = useMemo<number | null>(() => {
+    const trimmed = seedInput.trim();
+    if (!trimmed) return null;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) return null;
+    return n;
+  }, [seedInput]);
+
+  const randomizeSeed = useCallback((): number => {
+    const next = Math.floor(100000 + Math.random() * 900000);
+    setSeedInput(String(next));
+    return next;
+  }, []);
+
+  const clearSeed = useCallback(() => {
+    setSeedInput('');
+  }, []);
+
+  const activeMissionRecord = useMemo(() => {
+    if (telemetry.mission_id !== null) {
+      return missions.find((m) => m.id === telemetry.mission_id) ?? missions[0] ?? null;
+    }
+    return missions[0] ?? null;
+  }, [missions, telemetry.mission_id]);
+
+  const activeMissionSeed = useMemo<number | null>(() => {
+    if (telemetry.mission_seed !== undefined && telemetry.mission_seed !== null) {
+      return telemetry.mission_seed;
+    }
+    return activeMissionRecord?.seed ?? null;
+  }, [activeMissionRecord, telemetry.mission_seed]);
+
+  const activeMissionSimMode = useMemo<SimMode | null>(() => {
+    if (telemetry.mission_sim_mode) {
+      return telemetry.mission_sim_mode;
+    }
+    return activeMissionRecord?.sim_mode ?? null;
+  }, [activeMissionRecord, telemetry.mission_sim_mode]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -346,32 +398,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [pushToast, refreshMissions, refreshStatus]);
 
-  const startQuickInspection = useCallback(async () => {
-    try {
-      const m = await api.createMission({
-        route_id: 1,
-        name: `Автономная инспекция ЦЕХ-2 (${new Date().toLocaleTimeString('ru-RU', {
-          hour: '2-digit',
-          minute: '2-digit',
-        })})`,
-        scenario: 'full_normal',
-        auto_start: true,
-      });
-      pushToast({
-        type: 'success',
-        title: `Миссия #${m.id} запущена`,
-        detail: 'Переход на экран активной миссии.',
-      });
-      setActiveView('mission');
-      void refreshMissions();
-    } catch (err) {
-      pushToast({
-        type: 'error',
-        title: 'Не удалось запустить инспекцию',
-        detail: err instanceof Error ? err.message : 'Проверьте соединение с сервером',
-      });
-    }
-  }, [pushToast, refreshMissions]);
+  const startQuickInspection = useCallback(
+    async (opts?: { simMode?: UiSimMode; seed?: number | null }) => {
+      const effMode: UiSimMode = opts?.simMode ?? simMode;
+      const effSeed: number | null = opts && 'seed' in opts ? (opts.seed ?? null) : parsedSeed;
+      const modeLabel = effMode === 'normal' ? 'Строгая норма' : 'Живой цех (рандом + аномалии)';
+      try {
+        const m = await api.createMission({
+          route_id: 1,
+          name: `Автономная инспекция ЦЕХ-2 (${new Date().toLocaleTimeString('ru-RU', {
+            hour: '2-digit',
+            minute: '2-digit',
+          })})`,
+          scenario: effMode === 'normal' ? 'full_normal' : 'realistic_patrol',
+          sim_mode: effMode,
+          seed: effSeed,
+          auto_start: true,
+        });
+        pushToast({
+          type: 'success',
+          title: `Миссия #${m.id} запущена`,
+          detail: `${modeLabel} • Seed: ${m.seed ?? 'авто'}. Переход на экран активной миссии.`,
+        });
+        setActiveView('mission');
+        void refreshMissions();
+        void refreshStatus();
+      } catch (err) {
+        pushToast({
+          type: 'error',
+          title: 'Не удалось запустить инспекцию',
+          detail: err instanceof Error ? err.message : 'Проверьте соединение с сервером',
+        });
+      }
+    },
+    [parsedSeed, pushToast, refreshMissions, refreshStatus, simMode]
+  );
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -407,11 +468,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       refreshThresholds,
       triggerEstop,
       clearEstop,
+      simMode,
+      setSimMode,
+      seedInput,
+      setSeedInput,
+      parsedSeed,
+      randomizeSeed,
+      clearSeed,
+      activeMissionSeed,
+      activeMissionSimMode,
       startQuickInspection,
     }),
     [
+      activeMissionSeed,
+      activeMissionSimMode,
       activeView,
       clearEstop,
+      clearSeed,
       demoDrawerOpen,
       demoScenarios,
       dismissToast,
@@ -422,14 +495,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       missions,
       openInstrumentHistory,
       openStationOnMap,
+      parsedSeed,
       pushToast,
+      randomizeSeed,
       refreshAll,
       refreshEvents,
       refreshMissions,
       refreshStations,
       refreshStatus,
       refreshThresholds,
+      seedInput,
       selectedInstrumentId,
+      simMode,
       startQuickInspection,
       stations,
       systemStatus,

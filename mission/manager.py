@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import math
 from pathlib import Path
+import secrets
 import threading
 import time
 from typing import Any, Callable
@@ -37,6 +38,14 @@ from mission.fsm import (
     get_state_label_ru,
 )
 from mission.outbox import PersistentOutbox
+
+
+VALID_SIM_MODES: tuple[str, ...] = ("normal", "warning", "alarm", "mixed", "drift", "realistic")
+
+
+def generate_random_seed() -> int:
+    """Generate a fresh, readable 6-digit random integer seed for each patrol run."""
+    return int(secrets.randbelow(899_999) + 100_000)
 
 
 _BITMASK_TO_DIGIT: dict[tuple[int, int, int, int, int, int, int], str] = {
@@ -605,6 +614,11 @@ class MissionManager:
         self._total_waypoints: int = 16
         self._completed_count: int = 0
         self._last_station_analysis: dict[str, Any] | None = None
+        self._mission_sim_modes: dict[int, str] = {}
+        self._active_sim_mode: str | None = None
+        self._active_seed: int | None = None
+        self._on_mission_sync_isaac: Callable[..., Any] | None = None
+        self._on_worker_patrol_isaac: Callable[..., Any] | None = None
 
         # Control signals
         self._pause_requested = False
@@ -632,6 +646,52 @@ class MissionManager:
 
     def set_frame_callback(self, cb: Callable[[np.ndarray, np.ndarray | None], None] | None) -> None:
         self._on_frame_captured = cb
+
+    def set_isaac_sync_hooks(
+        self,
+        *,
+        on_sync_instruments: Callable[..., Any] | None = None,
+        on_worker_patrol: Callable[..., Any] | None = None,
+    ) -> None:
+        """Register optional SystemManager hooks for automatic 3D Isaac Sim synchronization."""
+        self._on_mission_sync_isaac = on_sync_instruments
+        self._on_worker_patrol_isaac = on_worker_patrol
+
+    def resolve_mission_sim_mode(self, mission: dict[str, Any]) -> str:
+        """Resolve effective simulation mode for a persisted mission dict."""
+        mid = mission.get("id")
+        if mid is not None:
+            with self._lock:
+                cached = self._mission_sim_modes.get(int(mid))
+            if cached in VALID_SIM_MODES:
+                return cached
+        direct = mission.get("sim_mode")
+        if isinstance(direct, str) and direct in VALID_SIM_MODES:
+            return direct
+        summary = mission.get("summary")
+        if isinstance(summary, dict):
+            s_mode = summary.get("sim_mode")
+            if isinstance(s_mode, str) and s_mode in VALID_SIM_MODES:
+                return s_mode
+        scenario_name = str(mission.get("scenario_name") or "")
+        sc_meta = get_demo_scenario(scenario_name)
+        if sc_meta and isinstance(sc_meta.get("sim_mode"), str) and sc_meta["sim_mode"] in VALID_SIM_MODES:
+            return str(sc_meta["sim_mode"])
+        if scenario_name == "gas_leak_overheat":
+            return "mixed"
+        if scenario_name == "full_normal":
+            return "normal"
+        return "realistic"
+
+    def enrich_mission(self, mission: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Attach top-level resolved `sim_mode` and `seed` to a mission dict."""
+        if mission is None:
+            return None
+        out = dict(mission)
+        out["sim_mode"] = self.resolve_mission_sim_mode(out)
+        if out.get("seed") is not None:
+            out["seed"] = int(out["seed"])
+        return out
 
     def is_running(self) -> bool:
         with self._lock:
@@ -666,6 +726,8 @@ class MissionManager:
             total = self._total_waypoints
             cur_st = self._current_station_id
             cur_step = self._current_step
+            active_seed = self._active_seed
+            active_sim_mode = self._active_sim_mode
             last_analysis = dict(self._last_station_analysis) if self._last_station_analysis else None
 
         ui_link = self.faults.ui_link_up
@@ -685,6 +747,8 @@ class MissionManager:
         return {
             "ts": utc_now_iso(),
             "mission_id": mid,
+            "mission_seed": active_seed,
+            "mission_sim_mode": active_sim_mode,
             "mission_state": m_state,
             "mission_state_ru": m_state_ru,
             "progress": {
@@ -737,46 +801,85 @@ class MissionManager:
         *,
         route_id: int | None = None,
         name: str | None = None,
-        scenario: str = "full_normal",
-        seed: int = 101,
+        scenario: str | None = None,
+        sim_mode: str | None = None,
+        seed: int | None = None,
         auto_start: bool = True,
         actor: str | None = None,
     ) -> dict[str, Any]:
         route = self.db.get_route(route_id) if route_id else self.db.get_default_route()
         if route is None:
             raise ValueError(f"Route {route_id} not found")
+        if sim_mode is not None and sim_mode not in VALID_SIM_MODES:
+            raise ValueError(f"Unsupported sim_mode {sim_mode!r}; expected one of {VALID_SIM_MODES}")
+
         user_actor = actor or self.db.get_active_user()["username"]
-        sc_meta = get_demo_scenario(scenario)
-        mission_name = name or (sc_meta["mission_name"] if sc_meta else f"Обход цеха ({scenario})")
+        scenario_name = str(scenario).strip() if scenario else (
+            "full_normal" if sim_mode == "normal" else "realistic_patrol"
+        )
+        sc_meta = get_demo_scenario(scenario_name)
+        if sim_mode is not None:
+            resolved_sim_mode = str(sim_mode)
+        elif sc_meta and isinstance(sc_meta.get("sim_mode"), str) and sc_meta["sim_mode"] in VALID_SIM_MODES:
+            resolved_sim_mode = str(sc_meta["sim_mode"])
+        else:
+            resolved_sim_mode = "realistic"
+
+        resolved_seed = generate_random_seed() if seed is None else int(seed)
+        if name:
+            mission_name = name
+        elif sc_meta:
+            mission_name = sc_meta["mission_name"]
+        elif resolved_sim_mode == "realistic":
+            mission_name = f"Обход цеха — живой цех (seed {resolved_seed})"
+        else:
+            mission_name = f"Обход цеха ({resolved_sim_mode}, seed {resolved_seed})"
+
         initial_status = MissionState.CREATED.value if auto_start else MissionState.AWAITING_MANUAL_START.value
         mission = self.db.create_mission(
             route_id=route["id"],
             name=mission_name,
             status=initial_status,
             adapter_mode=self.adapter.mode_name,
-            scenario_name=scenario,
-            seed=seed,
+            scenario_name=scenario_name,
+            seed=resolved_seed,
             started_by=user_actor,
         )
+        mission = (
+            self.db.update_mission(
+                mission["id"],
+                summary={"sim_mode": resolved_sim_mode, "seed": resolved_seed},
+            )
+            or mission
+        )
+        with self._lock:
+            self._mission_sim_modes[mission["id"]] = resolved_sim_mode
+
         self._record_event_safe(
             mission_id=mission["id"],
             category="mission",
             severity="info",
             code="MISSION_CREATED",
-            message=f"Создана миссия #{mission['id']} «{mission_name}» (сценарий: {scenario})",
+            message=(
+                f"Создана миссия #{mission['id']} «{mission_name}» "
+                f"(режим: {resolved_sim_mode}, seed: {resolved_seed})"
+            ),
+            payload={"scenario": scenario_name, "sim_mode": resolved_sim_mode, "seed": resolved_seed},
             actor=user_actor,
             bypass_fault=True,
         )
         if auto_start:
             self.start_mission(mission["id"], actor=user_actor)
             mission = self.db.get_mission(mission["id"]) or mission
-        return mission
+        return self.enrich_mission(mission) or mission
 
     def start_mission(self, mission_id: int, actor: str | None = None) -> dict[str, Any]:
         mission = self.db.get_mission(mission_id)
         if mission is None:
             raise KeyError(f"Mission {mission_id} not found")
         user_actor = actor or self.db.get_active_user()["username"]
+        resolved_sim_mode = self.resolve_mission_sim_mode(mission)
+        resolved_seed = int(mission["seed"])
 
         with self._lock:
             if self.is_running() and self._active_mission_id != mission_id:
@@ -786,6 +889,9 @@ class MissionManager:
             fsm = MissionFSM(mission["status"])
             fsm.transition(MissionState.PREPARING, "start_mission")
             self._active_mission_id = mission_id
+            self._active_sim_mode = resolved_sim_mode
+            self._active_seed = resolved_seed
+            self._mission_sim_modes[mission_id] = resolved_sim_mode
             self._fsm = fsm
             self._pause_requested = False
             self._cancel_requested = False
@@ -811,10 +917,26 @@ class MissionManager:
             category="operator",
             severity="info",
             code="OPERATOR_MISSION_START",
-            message=f"Запущена миссия #{mission_id}",
+            message=f"Запущена миссия #{mission_id} (режим: {resolved_sim_mode}, seed: {resolved_seed})",
+            payload={"sim_mode": resolved_sim_mode, "seed": resolved_seed},
             actor=user_actor,
             bypass_fault=True,
         )
+
+        # Auto-sync mission instrument readings to live 3D Isaac Sim before patrol begins (if active mode is 'isaac')
+        if self._on_mission_sync_isaac is not None:
+            try:
+                defects_map = self.faults.get_instrument_defects()
+                overrides_map = self.faults.get_value_overrides()
+                self._on_mission_sync_isaac(
+                    sim_mode=resolved_sim_mode,
+                    seed=resolved_seed,
+                    run_index=mission_id,
+                    readings=overrides_map if overrides_map else None,
+                    defects=defects_map if defects_map else None,
+                )
+            except Exception:
+                pass
 
         t = threading.Thread(
             target=self._run_mission_loop,
@@ -825,7 +947,7 @@ class MissionManager:
         with self._lock:
             self._worker_thread = t
         t.start()
-        return self.db.get_mission(mission_id) or mission
+        return self.enrich_mission(self.db.get_mission(mission_id) or mission) or mission
 
     def pause_mission(self, mission_id: int, actor: str | None = None) -> dict[str, Any]:
         user_actor = actor or self.db.get_active_user()["username"]
@@ -1093,6 +1215,15 @@ class MissionManager:
             "human_obstacle",
         ):
             self._apply_scenario_faults(scenario_id, p, live=True)
+            if scenario_id == "human_obstacle" and self._on_worker_patrol_isaac is not None:
+                try:
+                    self._on_worker_patrol_isaac(
+                        action="start",
+                        loop=bool(p.get("loop", True)),
+                        hold_s=float(p.get("hold_s", 10.5)),
+                    )
+                except Exception:
+                    pass
             return {
                 "scenario": scenario_id,
                 "mode": "injected_live",
@@ -1109,11 +1240,23 @@ class MissionManager:
 
         self.reset_demo_faults(actor=user_actor, silent=True)
         self._apply_scenario_faults(scenario_id, p, live=False)
+        if scenario_id == "human_obstacle" and self._on_worker_patrol_isaac is not None:
+            try:
+                self._on_worker_patrol_isaac(
+                    action="start",
+                    loop=bool(p.get("loop", True)),
+                    hold_s=float(p.get("hold_s", 10.5)),
+                )
+            except Exception:
+                pass
+        sc_sim_mode = p.get("sim_mode") or meta.get("sim_mode")
+        sc_seed = p["seed"] if "seed" in p else 202
         mission = self.create_mission(
             route_id=p.get("route_id"),
             name=meta["mission_name"],
             scenario=scenario_id,
-            seed=int(p.get("seed", 202)),
+            sim_mode=sc_sim_mode,
+            seed=sc_seed,
             auto_start=True,
             actor=user_actor,
         )
@@ -1128,6 +1271,11 @@ class MissionManager:
             self.adapter.set_battery_pct(96.0)
         if self.outbox.pending_count() > 0:
             self.outbox.flush(self.db, ui_link_up=True)
+        if self._on_worker_patrol_isaac is not None:
+            try:
+                self._on_worker_patrol_isaac(action="stop", park=True, only_if_running=True)
+            except Exception:
+                pass
         if not silent:
             self._record_event_safe(
                 mission_id=self._active_mission_id,
@@ -1211,17 +1359,18 @@ class MissionManager:
                 self._total_waypoints = len(waypoints)
                 self._completed_count = 0
 
-            # Configure simulator for this run
+            # Configure simulator for this run & auto-sync to 3D Isaac Sim when active
+            sim_mode = self.resolve_mission_sim_mode(mission)
+            resolved_seed = int(mission["seed"])
+            defects_map = self.faults.get_instrument_defects()
+            overrides_map = self.faults.get_value_overrides()
             if isinstance(self.adapter, MockGo2Adapter):
-                sim_mode = "normal"
-                if mission["scenario_name"] == "gas_leak_overheat":
-                    sim_mode = "mixed"
                 self.adapter.reconfigure_simulator(
-                    seed=mission["seed"],
+                    seed=resolved_seed,
                     mode=sim_mode,
                     run_index=mission_id,
-                    defects=self.faults.get_instrument_defects(),
-                    value_overrides=self.faults.get_value_overrides(),
+                    defects=defects_map,
+                    value_overrides=overrides_map,
                     lighting=self.faults.get_lighting(),
                 )
                 # Ensure obstacle & unreachable faults propagate to adapter
@@ -2005,6 +2154,9 @@ class MissionManager:
             self.db.update_mission(self._active_mission_id, status=self._fsm.state)
 
     def _fail_mission(self, mission_id: int, code: str, message: str) -> None:
+        m_row = self.db.get_mission(mission_id)
+        sim_mode = self.resolve_mission_sim_mode(m_row) if m_row else self._mission_sim_modes.get(mission_id, "realistic")
+        m_seed = int(m_row["seed"]) if m_row and m_row.get("seed") is not None else self._active_seed
         with self._lock:
             if self._fsm and not self._fsm.is_terminal and self._fsm.can_transition(
                 MissionState.COMPLETED_WITH_ERROR
@@ -2015,7 +2167,12 @@ class MissionManager:
             mission_id,
             status=MissionState.COMPLETED_WITH_ERROR.value,
             finished_at=utc_now_iso(),
-            summary={"error_code": code, "error_message": message},
+            summary={
+                "error_code": code,
+                "error_message": message,
+                "sim_mode": sim_mode,
+                "seed": m_seed,
+            },
         )
         self._record_event_safe(
             mission_id=mission_id,
@@ -2038,6 +2195,9 @@ class MissionManager:
         for m in meas:
             st = m.get("threshold_status", "unreadable")
             counts[st] = counts.get(st, 0) + 1
+        m_row = self.db.get_mission(mission_id)
+        sim_mode = self.resolve_mission_sim_mode(m_row) if m_row else self._mission_sim_modes.get(mission_id, "realistic")
+        m_seed = int(m_row["seed"]) if m_row and m_row.get("seed") is not None else self._active_seed
         return {
             "completed_count": len(completed),
             "skipped_count": len(skipped),
@@ -2048,4 +2208,6 @@ class MissionManager:
             "measurements_total": len(meas),
             "status_counts": counts,
             "outbox_pending": self.outbox.pending_count(),
+            "sim_mode": sim_mode,
+            "seed": m_seed,
         }

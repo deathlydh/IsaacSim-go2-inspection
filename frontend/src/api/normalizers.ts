@@ -17,6 +17,9 @@ import type {
   InspectionReport,
   InspectionReportRow,
   InstrumentHistoryData,
+  IsaacAnomalyItem,
+  IsaacSyncSnapshot,
+  IsaacWorkerState,
   LastStationAnalysis,
   MapObstacle,
   MapZone,
@@ -28,6 +31,7 @@ import type {
   ReviewStatus,
   RouteItem,
   RouteWaypoint,
+  SimMode,
   Station,
   StationInstrumentSummary,
   StationReadingSnapshot,
@@ -144,6 +148,52 @@ export function normalizeSystemStatus(raw: unknown): SystemStatus {
   const active_mode: AdapterMode =
     modeRaw === 'isaac' || modeRaw === 'real_go2_edu' ? modeRaw : 'mock';
 
+  let workerState: IsaacWorkerState | undefined;
+  if (isaac.worker && typeof isaac.worker === 'object') {
+    const w = asObj(isaac.worker);
+    workerState = {
+      running: asBool(w.running, false),
+      loop: asBool(w.loop, true),
+      hold_s: asNum(w.hold_s, 10.5),
+      isaac_synced: asBool(w.isaac_synced, false),
+      mode: asStr(w.mode, 'mock'),
+      phase: w.phase ? asStr(w.phase) : null,
+      clip: w.clip ? asStr(w.clip) : null,
+      position: Array.isArray(w.position) ? w.position.map((v) => asNum(v)) : null,
+      updated_at: w.updated_at ? asStr(w.updated_at) : null,
+    };
+  }
+
+  let lastSync: IsaacSyncSnapshot | null = null;
+  if (isaac.last_sync && typeof isaac.last_sync === 'object') {
+    const ls = asObj(isaac.last_sync);
+    const anomalies: IsaacAnomalyItem[] = asArray(ls.anomalies).map((a) => {
+      const ao = asObj(a);
+      return {
+        station: asStr(ao.station ?? ao.station_id),
+        station_id: asStr(ao.station_id ?? ao.station),
+        zone: ao.zone ? asStr(ao.zone) : undefined,
+        instrument_id: asStr(ao.instrument_id),
+        instrument_type: asStr(ao.instrument_type),
+        value: asNum(ao.value),
+        unit: asStr(ao.unit),
+        status: asStr(ao.status, 'warning'),
+      };
+    });
+    lastSync = {
+      ts: ls.ts ? asStr(ls.ts) : undefined,
+      sim_mode: asStr(ls.sim_mode, 'realistic'),
+      seed: asNum(ls.seed, 0),
+      run_index: asNum(ls.run_index, 0),
+      isaac_synced: asBool(ls.isaac_synced, false),
+      mode: asStr(ls.mode, 'mock'),
+      updated_count: asNum(ls.updated_count, 64),
+      anomalies_count: asNum(ls.anomalies_count, anomalies.length),
+      anomalies,
+      detail: asStr(ls.detail),
+    };
+  }
+
   return {
     backend: {
       ok: asBool(backend.ok, true),
@@ -160,6 +210,8 @@ export function normalizeSystemStatus(raw: unknown): SystemStatus {
       port: asNum(isaac.port, 8227),
       scene: asStr(isaac.scene, 'factory_v2'),
       message: isaac.message ? asStr(isaac.message) : undefined,
+      worker: workerState,
+      last_sync: lastSync,
     },
     ros2_nav2: {
       wsl_available: asBool(ros.wsl_available, false),
@@ -468,6 +520,8 @@ export function normalizeTelemetry(raw: unknown): TelemetryFrame {
   return {
     ts: asStr(o.ts, new Date().toISOString()),
     mission_id: asNumOrNull(o.mission_id),
+    mission_seed: asNumOrNull(o.mission_seed),
+    mission_sim_mode: o.mission_sim_mode ? (asStr(o.mission_sim_mode) as SimMode) : null,
     mission_state: stateKey,
     mission_state_ru: asStr(o.mission_state_ru, stateMeta.ru),
     progress: {
@@ -637,6 +691,7 @@ export function normalizeMission(raw: unknown): MissionSummary {
     status_ru: asStr(o.status_ru, meta.ru),
     adapter_mode: o.adapter_mode ? (asStr(o.adapter_mode) as AdapterMode) : 'mock',
     scenario_name: o.scenario_name ? asStr(o.scenario_name) : null,
+    sim_mode: (o.sim_mode ?? summary?.sim_mode) ? (asStr(o.sim_mode ?? summary?.sim_mode) as SimMode) : null,
     seed: asNumOrNull(o.seed),
     started_by: o.started_by ? asStr(o.started_by) : 'operator',
     created_at: asStr(o.created_at),
