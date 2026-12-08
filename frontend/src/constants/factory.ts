@@ -54,6 +54,14 @@ export const INSTRUMENT_TYPE_META: Record<
   gas: { ru: 'Газ (CH₄)', short: 'Газ', unit: '% LEL', displayKind: 'digital', decimals: 1 },
   humidity: { ru: 'Влажность', short: 'Влажн.', unit: '% RH', displayKind: 'digital', decimals: 1 },
   carbon_dioxide: { ru: 'CO₂', short: 'CO₂', unit: 'ppm', displayKind: 'digital', decimals: 0 },
+  platform_weight: { ru: 'Весы платформы', short: 'Весы', unit: 'кг', displayKind: 'digital', decimals: 1 },
+  current: { ru: 'Ток линии', short: 'Ток', unit: 'А', displayKind: 'analog', decimals: 1 },
+  voltage_frequency: { ru: 'Напряжение и частота', short: 'Сеть', unit: 'В / Гц', displayKind: 'digital', decimals: 1 },
+  discharge_pressure: { ru: 'Давление нагнетания', short: 'Давл.', unit: 'бар', displayKind: 'analog', decimals: 1 },
+  suction_vacuum: { ru: 'Вакуум всасывания', short: 'Вакуум', unit: 'кПа', displayKind: 'analog', decimals: 1 },
+  flow: { ru: 'Расход', short: 'Расход', unit: 'м³/ч', displayKind: 'digital', decimals: 1 },
+  tank_level: { ru: 'Уровень бака', short: 'Уровень', unit: '%', displayKind: 'analog', decimals: 0 },
+  filter_differential_pressure: { ru: 'Перепад фильтра', short: 'Перепад', unit: 'Па', displayKind: 'analog', decimals: 0 },
 };
 
 export const THRESHOLD_META: Record<

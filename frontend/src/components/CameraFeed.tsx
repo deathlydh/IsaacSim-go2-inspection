@@ -1,6 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Camera, Eye, EyeOff, Maximize2, OctagonAlert, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+
+const BLANK_GIF =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 interface CameraFeedProps {
   compact?: boolean;
@@ -10,29 +13,86 @@ interface CameraFeedProps {
 export const CameraFeed: React.FC<CameraFeedProps> = ({ compact = false, className = '' }) => {
   const { telemetry, systemStatus, setLightbox } = useApp();
   const [overlay, setOverlay] = useState(true);
-  const [usePolling, setUsePolling] = useState(false);
-  const [pollTick, setPollTick] = useState(0);
+  // Default to chained double-buffered latest.jpg polling so Chrome never leaks
+  // long-lived HTTP/1.1 MJPEG sockets across tab switches.
+  const [streamMode, setStreamMode] = useState<'jpg' | 'mjpeg'>('jpg');
+  const [displaySrc, setDisplaySrc] = useState<string | null>(null);
   const [frameFailed, setFrameFailed] = useState(false);
-  const [streamKey, setStreamKey] = useState(0);
+  const [retrySeed, setRetrySeed] = useState(0);
 
-  // Automatic fallback polling if MJPEG stream fails
-  useEffect(() => {
-    if (!usePolling) return;
-    const id = window.setInterval(() => {
-      setPollTick((t) => t + 1);
-    }, compact ? 1100 : 500);
-    return () => window.clearInterval(id);
-  }, [usePolling, compact]);
+  const mjpegImgRef = useRef<HTMLImageElement | null>(null);
+  const mountIdRef = useRef<string>(`${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
 
   const overlayParam = overlay ? '1' : '0';
-  const imgSrc = usePolling
-    ? `/api/v1/camera/latest.jpg?overlay=${overlayParam}&t=${pollTick}`
-    : `/api/v1/camera/stream?overlay=${overlayParam}&k=${streamKey}`;
+
+  // Chained double-buffered /api/v1/camera/latest.jpg loader (zero flicker, zero socket leak)
+  useEffect(() => {
+    if (streamMode !== 'jpg') return;
+
+    let cancelled = false;
+    let timerId: number | null = null;
+    let seq = 0;
+    let consecutiveErrors = 0;
+    let activeLoader: HTMLImageElement | null = null;
+    const intervalMs = compact ? 650 : 220;
+
+    const loadNext = () => {
+      if (cancelled) return;
+      seq += 1;
+      const url = `/api/v1/camera/latest.jpg?overlay=${overlayParam}&t=${Date.now()}_${seq}`;
+      const loader = new Image();
+      activeLoader = loader;
+
+      loader.onload = () => {
+        if (cancelled) return;
+        consecutiveErrors = 0;
+        setDisplaySrc(url);
+        setFrameFailed(false);
+        timerId = window.setTimeout(loadNext, intervalMs);
+      };
+
+      loader.onerror = () => {
+        if (cancelled) return;
+        consecutiveErrors += 1;
+        if (consecutiveErrors >= 2) {
+          setFrameFailed(true);
+        }
+        timerId = window.setTimeout(loadNext, 1400);
+      };
+
+      loader.src = url;
+    };
+
+    loadNext();
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (activeLoader) {
+        activeLoader.onload = null;
+        activeLoader.onerror = null;
+        activeLoader.src = BLANK_GIF;
+        activeLoader = null;
+      }
+    };
+  }, [compact, overlayParam, retrySeed, streamMode]);
+
+  // Explicit MJPEG teardown on unmount / mode change to abort HTTP/1.1 stream cleanly in Chrome
+  useEffect(() => {
+    if (streamMode !== 'mjpeg') return;
+    const imgEl = mjpegImgRef.current;
+    return () => {
+      if (imgEl) {
+        imgEl.src = BLANK_GIF;
+      }
+    };
+  }, [overlayParam, retrySeed, streamMode]);
+
+  const mjpegSrc = `/api/v1/camera/stream?overlay=${overlayParam}&sid=${mountIdRef.current}_${retrySeed}`;
 
   const handleRetryStream = () => {
     setFrameFailed(false);
-    setUsePolling(false);
-    setStreamKey((k) => k + 1);
+    setRetrySeed((k) => k + 1);
   };
 
   const handleOpenFullscreen = () => {
@@ -65,11 +125,26 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ compact = false, classNa
           </span>
           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono text-emerald-300">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            {usePolling ? 'JPG' : 'LIVE'}
+            {streamMode === 'mjpeg' ? 'MJPEG' : 'LIVE'}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {!compact && (
+            <button
+              type="button"
+              onClick={() => {
+                setFrameFailed(false);
+                setStreamMode((m) => (m === 'jpg' ? 'mjpeg' : 'jpg'));
+                setRetrySeed((k) => k + 1);
+              }}
+              title="Переключить транспорт видео (безопасный JPG / потоковый MJPEG)"
+              className="px-2 py-1 rounded-md border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-[10px] font-mono text-slate-300"
+            >
+              {streamMode === 'jpg' ? 'JPG' : 'MJPEG'}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -100,22 +175,30 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ compact = false, classNa
       </div>
 
       {/* Camera canvas */}
-      <div className={`relative w-full bg-[#050811] flex items-center justify-center overflow-hidden ${compact ? 'aspect-[16/9]' : 'aspect-[16/9]'}`}>
-        {!frameFailed ? (
+      <div className="relative w-full bg-[#050811] flex items-center justify-center overflow-hidden aspect-[16/9]">
+        {streamMode === 'mjpeg' && !frameFailed ? (
           <img
-            key={`${usePolling ? 'poll' : 'mjpeg'}-${overlayParam}-${streamKey}`}
-            src={imgSrc}
+            ref={mjpegImgRef}
+            key={`mjpeg-${overlayParam}-${retrySeed}`}
+            src={mjpegSrc}
             alt="Видеопоток фронтальной камеры Go2"
             className="w-full h-full object-cover"
             onLoad={() => setFrameFailed(false)}
             onError={() => {
-              if (!usePolling) {
-                setUsePolling(true);
-              } else {
-                setFrameFailed(true);
-              }
+              setStreamMode('jpg');
             }}
           />
+        ) : !frameFailed && displaySrc ? (
+          <img
+            src={displaySrc}
+            alt="Видеопоток фронтальной камеры Go2"
+            className="w-full h-full object-cover"
+          />
+        ) : !frameFailed ? (
+          <div className="flex flex-col items-center justify-center text-center p-6 scada-grid-bg w-full h-full">
+            <Camera className="w-7 h-7 text-cyan-400/60 animate-pulse mb-2" />
+            <div className="text-xs text-slate-400">Подключение к камере Go2...</div>
+          </div>
         ) : (
           <div className="flex flex-col items-center justify-center text-center p-6 scada-grid-bg w-full h-full">
             <Camera className="w-8 h-8 text-slate-600 mb-2" />
@@ -123,7 +206,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ compact = false, classNa
               Ожидание видеопотока камеры
             </div>
             <div className="text-[11px] text-slate-500 mt-1 max-w-xs">
-              Канал /api/v1/camera/stream подключится автоматически при запуске сервера.
+              Канал /api/v1/camera/latest.jpg подключится автоматически при запуске сервера.
             </div>
             <button
               type="button"
