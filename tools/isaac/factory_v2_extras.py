@@ -1,8 +1,28 @@
-"""Additional inspection instruments and their simulated indications."""
+"""Additional inspection instruments and their simulated indications (smooth meshes + crisp textures)."""
 from dataclasses import dataclass
 import math
+from pathlib import Path
+import sys
+
+from pxr import Gf, UsdGeom
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from factory_v2_hall import frame
+from instrument_models import (
+    beveled_bezel_x,
+    smooth_cylinder_mesh,
+    textured_disc_x,
+    textured_plane_x,
+)
+from sim.instrument_simulator import (
+    render_extra_analog_dial,
+    render_extra_digital_screen,
+    render_instrument_id_plate,
+    render_tank_level_scale,
+)
 
 
 @dataclass(frozen=True)
@@ -70,29 +90,33 @@ def dial(scene, instrument):
     key, kind = instrument.path, instrument.kind
     title, color = DIALS[kind]
     current = kind == "current"
-    pivot = -.069 if current else 0
+    pivot = -.069 if current else 0.0
+
+    dial_img = render_extra_analog_dial(instrument.limits, instrument.unit, title, is_ammeter=current, size_px=1024)
+    dial_mat = scene.save_texture_material(f"extra_dial_{instrument.id}", dial_img, roughness=0.62)
+
     if current:
         scene.box(key + "/Case", (.047, 0, 0), (.13, .39, .27), color)
-        scene.box(key + "/Dial", (-.023, 0, 0), (.008, .36, .236), "face")
+        textured_plane_x(scene.stage, "/World/" + key + "/Dial", (-.020, 0.0, 0.0), .356, .234, dial_mat)
+        scene.box(key + "/BezelTop", (-.022, 0, .125), (.012, .382, .016), "steel")
+        scene.box(key + "/BezelBot", (-.022, 0, -.125), (.012, .382, .016), "steel")
+        scene.box(key + "/BezelL", (-.022, .183, 0), (.012, .016, .266), "steel")
+        scene.box(key + "/BezelR", (-.022, -.183, 0), (.012, .016, .266), "steel")
     else:
-        scene.cylinder(key + "/Case", (.047, 0, 0), "X", .145, .14, color)
-        scene.cylinder(key + "/Dial", (-.023, 0, 0), "X", .132, .008, "face")
-    for major, value in enumerate(instrument.limits):
-        angle = arc(instrument, value)
-        inner = polar(angle, .136 if current else .109, pivot)
-        outer = polar(angle, .152 if current else .125, pivot)
-        scene.quads(f"{key}/Tick{major}", [[(-.029, y + offset, z)
-                                             for (y, z), offset in zip(
-                                                 (inner, inner, outer, outer), (-.002, .002, .002, -.002))]], "ink")
-        y, z = polar(angle, .112 if current else .087, pivot)
-        scene.label(f"{key}/Scale{major}", (-.030, y, z), str(value), .017, "ink")
-    scene.label(key + "/Title", (-.030, 0, -.098 if current else -.045), title, .017, "ink")
-    scene.label(key + "/Unit", (-.030, .115 if current else 0, -.082 if current else -.074), instrument.unit, .025, "ink")
-    scene.cylinder(key + "/Pin", (-.034, 0, pivot), "X", .009, .013, "dark")
+        smooth_cylinder_mesh(scene.stage, "/World/" + key + "/Case", (.047, 0.0, 0.0), "X",
+                             .145, .134, scene.materials[color], segments=48, bevel=.006)
+        beveled_bezel_x(scene.stage, "/World/" + key + "/Bezel", .128, .146, -.028, -.016,
+                        scene.materials["steel"], segments=48)
+        textured_disc_x(scene.stage, "/World/" + key + "/Dial", (-.022, 0.0, 0.0), .130, dial_mat, segments=48)
+        textured_disc_x(scene.stage, "/World/" + key + "/Glass", (-.027, 0.0, 0.0), .130,
+                        scene.materials["glass"], segments=48, no_shadow=True)
+
+    smooth_cylinder_mesh(scene.stage, "/World/" + key + "/Pin", (-.025, 0.0, pivot), "X",
+                         .010, .009, scene.materials["dark"], segments=24)
 
 
 def connection(scene, path, yz, depth, end_z, color, lateral=0):
-    """Use a real-depth takeoff and a vertical run behind the display."""
+    """Use a real-depth takeoff and a vertical run behind the display (smooth 48-seg pipes)."""
     y, z = yz
     scene.cylinder(path + "/Takeoff", (depth / 2, y, z), "X", .017, depth, color)
     scene.cylinder(path + "/Bend", (depth, y, z), "X", .027, .045, "steel")
@@ -117,31 +141,30 @@ def mount_instruments(scene, station_id):
             dial(scene, item)
         elif kind == "tank_level":
             scene.box(key + "/Case", (.051, 0, 0), (.15, .27, .39), "steel")
-            scene.box(key + "/SightGlass", (-.028, .048, -.006), (.006, .078, .29), "lcd")
-            for value in item.limits:
-                z = -.145 + value * .00278
-                scene.box(f"{key}/Tick{value}", (-.034, -.008, z), (.003, .028, .004), "white")
-                scene.label(f"{key}/Scale{value}", (-.035, -.058, z), str(value), .024, "white")
-            scene.label(key + "/Unit", (-.035, 0, .162), "%", .028, "white")
+            scale_mat = scene.save_texture_material(f"extra_scale_{item.id}", render_tank_level_scale(), roughness=0.58)
+            textured_plane_x(scene.stage, "/World/" + key + "/ScaleFace", (-.025, .020, 0.0), .24, .37, scale_mat)
+            scene.box(key + "/SightGlass", (-.029, .056, -.006), (.006, .068, .285), "lcd")
         else:
             width = .40 if kind == "voltage_frequency" else .37
             scene.box(key + "/Case", (.045, 0, 0), (.14, width, .24), "teal")
-            scene.box(key + "/Screen", (-.029, 0, 0), (.008, width - .040, .198), "lcd")
-            if kind != "voltage_frequency":
-                scene.label(key + "/Title", (-.035, 0, .064),
-                            "FLOW" if kind == "flow" else "SCALE", .028, "white")
-                scene.label(key + "/Unit", (-.035, 0, -.063), item.unit, .029, "white")
-        label_heights = {"platform_weight": .145, "tank_level": -.202,
+            scene.box(key + "/ScreenFrame", (-.026, 0, 0), (.008, width - .028, .206), "dark")
+
+        label_heights = {"platform_weight": .145, "tank_level": -.212,
                          "voltage_frequency": -.147, "flow": -.147}
         label_height = label_heights.get(kind, -.169)
-        scene.label(key + "/ID", (-.036, 0, label_height), item.id, .029, "white")
+        id_mat = scene.save_texture_material(
+            f"id_{item.id}",
+            render_instrument_id_plate(item.id, (140, 200, 224)),
+            roughness=0.52,
+        )
+        textured_plane_x(scene.stage, "/World/" + key + "/ID", (-.030, 0.0, label_height), .125, .034, id_mat)
+
         if kind in ("discharge_pressure", "flow"):
             connection(scene, key + "/OutletPipe", (.05, .078), .70, 2.46 - .5 - item.z, "orange")
         elif kind == "suction_vacuum":
             connection(scene, key + "/SuctionPipe", (0, -.087), 3.07, .68 - item.z, "blue")
         elif kind == "filter_differential_pressure":
             for label, side, color in (("HighSide", -.22, "orange"), ("LowSide", .22, "blue")):
-                # Tee from the case to a distinct visible impulse line and a cabinet bulkhead.
                 scene.cylinder(f"{key}/{label}/Port", (.032, side / 2, -.048),
                                "Y", .023, abs(side), "steel")
                 scene.cylinder(f"{key}/{label}/Line", (.032, side, -.010),
@@ -150,8 +173,13 @@ def mount_instruments(scene, station_id):
                                "X", .019, .090, color)
                 scene.cylinder(f"{key}/{label}/Nut", (.091, side, .029),
                                "X", .030, .023, "steel")
-                scene.label(f"{key}/{label}/Legend", (.005, side, -.089),
-                            "H" if label == "HighSide" else "L", .025, "white")
+                code = "H" if label == "HighSide" else "L"
+                leg_mat = scene.save_texture_material(
+                    f"extra_port_{code}",
+                    render_instrument_id_plate(code, (232, 140, 40) if code == "H" else (62, 162, 220), width=180, height=120),
+                    roughness=0.55,
+                )
+                textured_plane_x(scene.stage, f"/World/{key}/{label}/Legend", (.005, side, -.089), .046, .030, leg_mat)
         elif kind == "tank_level":
             connection(scene, key + "/UpperTap", (.08, .145), 1.68, 1.36, "teal", -.43)
             connection(scene, key + "/LowerTap", (.08, -.145), 1.64, .19, "teal", -.43)
@@ -164,22 +192,45 @@ def mount_instruments(scene, station_id):
                 scene.box(f"{key}/Grip{i}", (-.53 + .066 * i, 0, -.712), (.024, .64, .004), "rubber")
 
 
-def show_indications(scene, values):
+def show_indications(scene, values, variant_name="normal"):
     for item in EXTRAS:
         key, value, kind = item.path, values[item.id], item.kind
         if kind in DIALS:
-            pivot = -.069 if kind == "current" else 0
+            pivot = -.069 if kind == "current" else 0.0
             angle = arc(item, value)
-            y, z = polar(angle, .120 if kind == "current" else .091, pivot)
-            scene.quads(key + "/Needle",
-                        [[(-.038, -.006, pivot), (-.038, .006, pivot), (-.038, y, z)]], "red")
+            r_tip = .118 if kind == "current" else .096
+            dx, dz = math.cos(angle), math.sin(angle)
+            # Crisp tapered red needle mesh
+            y_tip, z_tip = -r_tip * dx, pivot + r_tip * dz
+            ny, nz = -dz, -dx
+            scene.quads(key + "/Needle", [[
+                (-.025, ny * .0048, pivot + nz * .0048),
+                (-.025, -ny * .0048, pivot - nz * .0048),
+                (-.025, y_tip - ny * .0014, z_tip - nz * .0014),
+                (-.025, y_tip + ny * .0014, z_tip + nz * .0014),
+            ]], "needle_red")
         elif kind == "tank_level":
-            height = value * .00278
-            scene.box(key + "/Liquid", (-.034, .048, -.145 + height / 2),
-                      (.004, .061, height), "lane_blue")
-            scene.box(key + "/Meniscus", (-.039, .048, -.145 + height), (.004, .069, .005), "digits")
+            height = max(0.01, float(value) * .00278)
+            scene.box(key + "/Liquid", (-.034, .056, -.145 + height / 2),
+                      (.004, .054, height), "lane_blue")
+            scene.box(key + "/Meniscus", (-.037, .056, -.145 + height), (.004, .062, .006), "led_green")
         elif kind == "voltage_frequency":
-            scene.label(key + "/Voltage", (-.035, 0, .046), f"{value['voltage']} V", .048, "digits")
-            scene.label(key + "/Frequency", (-.035, 0, -.042), f"{value['frequency']:.1f} Hz", .048, "digits")
+            scr_img = render_extra_digital_screen(
+                "LINE POWER METER",
+                [(f"{value['voltage']}", "V AC"), (f"{value['frequency']:.1f}", "Hz")],
+                accent_rgb=(88, 240, 164) if variant_name == "normal" else (255, 196, 54),
+            )
+            mat = scene.save_texture_material(
+                f"extra_oled_{item.id}_{variant_name}", scr_img, emissive=True, emissive_scale=0.55, roughness=0.40
+            )
+            textured_plane_x(scene.stage, "/World/" + key + "/Reading", (-.032, 0.0, 0.0), .356, .192, mat, no_shadow=True)
         else:
-            scene.label(key + "/Reading", (-.035, 0, 0), f"{value:.1f}", .059, "digits")
+            title = "FLOW RATE" if kind == "flow" else "PLATFORM SCALE"
+            accent = (102, 240, 255) if kind == "flow" else (88, 244, 152)
+            if variant_name != "normal":
+                accent = (255, 188, 48)
+            scr_img = render_extra_digital_screen(title, [(f"{float(value):.1f}", item.unit)], accent_rgb=accent)
+            mat = scene.save_texture_material(
+                f"extra_oled_{item.id}_{variant_name}", scr_img, emissive=True, emissive_scale=0.55, roughness=0.40
+            )
+            textured_plane_x(scene.stage, "/World/" + key + "/Reading", (-.032, 0.0, 0.0), .326, .192, mat, no_shadow=True)

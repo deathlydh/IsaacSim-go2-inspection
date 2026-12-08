@@ -1,4 +1,4 @@
-"""Verify the Factory V2 USD, route, inspection bays and instrument framing offline."""
+"""Verify the Factory V2/V3 USD, PBR assets, AprilTags, worker, route clearances, and framing offline."""
 import argparse
 import json
 import math
@@ -28,11 +28,26 @@ def check_scene(root, name):
                  if layer.realPath and layer != stage.GetRootLayer()}
         expected = set(assets.glob("*/*.usdc"))
         assert len(expected) == 5 and files == expected, (files, expected)
+
+        # Verify ALL shader asset paths (PBR maps, dials, OLEDs, AprilTags, signs) resolve to real files!
+        resolved_textures = 0
         for shader in (UsdShade.Shader(p) for p in stage.Traverse() if p.GetTypeName() == "Shader"):
             for prop in shader.GetInputs():
                 attr = prop.GetAttr()
                 if attr.GetTypeName() == Sdf.ValueTypeNames.Asset:
-                    assert attr.Get().resolvedPath, str(attr.GetPath())
+                    asset_val = attr.Get()
+                    assert asset_val and asset_val.resolvedPath and Path(asset_val.resolvedPath).is_file(), (
+                        f"Unresolved shader asset: {attr.GetPath()} -> {asset_val}"
+                    )
+                    resolved_textures += 1
+        assert resolved_textures >= 40, f"Expected PBR + station textures, found only {resolved_textures}"
+
+        # Verify zero primitive 8-sided UsdGeom.Cylinder remain in our authored geometry (excluding Poly Haven props)
+        raw_cyls = [
+            str(p.GetPath()) for p in stage.Traverse()
+            if p.GetTypeName() == "Cylinder" and not str(p.GetPath()).startswith("/World/Props/")
+        ]
+        assert not raw_cyls, f"Primitive UsdGeom.Cylinder found instead of smooth meshes: {raw_cyls[:5]}"
     return stage, profile
 
 
@@ -76,9 +91,12 @@ def route_checks(stage, profile):
         assert a[0] == b[0] or a[1] == b[1], (a, b)
         hits = clearance.blockers(a, b)
         assert not hits, (a, b, hits)
-        return round(min(max(0, *(max(v[0][k] - max(a[k], b[k]),
-                                       min(a[k], b[k]) - v[1][k]) for k in (0, 1)))
-                         for v in (item["box"] for item in obstacles)), 3)
+        gap = round(min(max(0, *(max(v[0][k] - max(a[k], b[k]),
+                                     min(a[k], b[k]) - v[1][k]) for k in (0, 1)))
+                        for v in (item["box"] for item in obstacles)), 3)
+        # Ensure real physical edge clearance (gap - robot half-width ~0.30..0.47m) stays >= 0.38 m!
+        assert gap >= budget - 1e-6 and (gap - 0.45) >= 0.38, (a, b, gap)
+        return gap
 
     summary = {}
     for route, names in {**profile["routes"], "review_walk": profile["review_walk"]}.items():
@@ -110,6 +128,20 @@ def sightline_intersects(start, end, bounds):
     return True
 
 
+def check_humanoid_and_dock(stage, profile):
+    worker = stage.GetPrimAtPath("/World/Actors/Worker01")
+    assert worker and worker.IsValid(), "Missing /World/Actors/Worker01"
+    assert worker.GetAttribute("inspection:active").Get() is False
+    collider = stage.GetPrimAtPath("/World/Actors/Worker01/LidarCollider")
+    assert collider and collider.HasAPI(UsdPhysics.CollisionAPI)
+    bbox = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default", "render", "proxy"]).ComputeWorldBound(collider).ComputeAlignedRange()
+    assert bbox.GetMin()[2] <= 0.20 and bbox.GetMax()[2] >= 1.70, (bbox.GetMin()[2], bbox.GetMax()[2])
+
+    # Charging dock components present & clearance from spawn intact
+    for sub in ("Dock/Charger", "Dock/Contact", "Dock/Ready", "Dock/RampSlope", "Dock/ChargeFloorPad"):
+        assert stage.GetPrimAtPath("/World/" + sub), f"Missing charging dock prim: {sub}"
+
+
 def check_instruments(stage, profile, blockout):
     obstacles, _ = stage_obstacles(stage)
     groups = profile["stations"]
@@ -128,6 +160,8 @@ def check_instruments(stage, profile, blockout):
     assert {item["kind"] for item in instruments.values() if not item["required"]} == extra_kinds
     assert set(instruments) == {key for station in groups for key in station["instrument_ids"]}
     assert {s["id"] for s in groups} <= set(profile["review_walk"])
+
+    seen_tag_ids = set()
     for station in groups:
         pose = station["nominal_stop_world"]
         assert profile["world_waypoints"][station["id"]] == [pose["x"], pose["y"]]
@@ -137,6 +171,18 @@ def check_instruments(stage, profile, blockout):
         if blockout:
             assert stage.GetPrimAtPath(panel.GetPath().AppendChild("Blank"))
             continue
+
+        # Verify Contract 1 AprilTag metadata and USD prims
+        assert 1 <= station["tag_id"] <= 16
+        seen_tag_ids.add(station["tag_id"])
+        tag_info = station["apriltag"]
+        assert tag_info["dictionary"] == "DICT_APRILTAG_36h11"
+        assert tag_info["tag_id"] == station["tag_id"]
+        assert tag_info["inner_size_m"] == 0.15 and tag_info["quiet_zone_size_m"] == 0.19
+        assert stage.GetPrimAtPath(panel.GetPath().AppendChild("AprilTag"))
+        assert stage.GetPrimAtPath(panel.GetPath().AppendChild("Plate"))
+        assert stage.GetPrimAtPath(panel.GetPath().AppendChild("ZoneBadge"))
+
         devices = [instruments[ident] for ident in station["instrument_ids"]]
         assert {i["kind"] for i in devices if i["required"]} == types
         fwd = station["camera"]["world_look_direction"]
@@ -145,6 +191,10 @@ def check_instruments(stage, profile, blockout):
             assert item["capture_pose_id"] == station["capture_pose_id"]
             assert stage.GetPrimAtPath(item["prim"] + ("/Body" if item["required"] else "/Case"))
             assert stage.GetPrimAtPath(item["prim"] + "/ID")
+            if item["required"] and item["kind"] == "temperature":
+                assert stage.GetPrimAtPath(item["prim"] + "/Dial")
+                assert stage.GetPrimAtPath(item["prim"] + "/NeedlePivot/Needle")
+                assert stage.GetPrimAtPath(item["prim"] + "/NeedlePivot/CenterCap")
             xf = UsdGeom.Xformable(stage.GetPrimAtPath(item["prim"]))
             centre = xf.ComputeLocalToWorldTransform(Usd.TimeCode.Default()).ExtractTranslation()
             assert (centre - Gf.Vec3d(*item["world_face_center_m"])).GetLength() < 1e-5
@@ -163,12 +213,16 @@ def check_instruments(stage, profile, blockout):
             covered = [o["path"] for o in other_colliders
                        if any(sightline_intersects(lens, edge, o["box"]) for edge in edge_points)]
             assert not covered, (item["id"], covered)
+
+    if not blockout:
+        assert seen_tag_ids == set(range(1, 17)), f"Missing AprilTag IDs: {seen_tag_ids}"
     world = stage.GetDefaultPrim()
     assert world.GetVariantSet("lighting").GetVariantNames() == ["challenging", "normal"]
     if not blockout:
         assert world.GetVariantSet("indication").GetVariantNames() == ["deviation", "normal"]
         assert world.GetVariantSet("indication").SetVariantSelection("deviation")
         assert stage.GetPrimAtPath("/World/Stations/P01/P01G/Reading")
+        assert stage.GetPrimAtPath("/World/Stations/P01/P01T/NeedlePivot/Needle")
 
 
 if __name__ == "__main__":
@@ -180,6 +234,8 @@ if __name__ == "__main__":
     print(json.dumps(route_checks(stage, profile), indent=2))
     check_corner_and_markings(stage)
     check_instruments(stage, profile, options.blockout)
+    if not options.blockout:
+        check_humanoid_and_dock(stage, profile)
     expected = {item["id"] for item in profile["instruments"]}
     evaluation_path = options.root / "sites/factory_v2/evaluation.json"
     values = json.loads(evaluation_path.read_text(encoding="utf-8"))

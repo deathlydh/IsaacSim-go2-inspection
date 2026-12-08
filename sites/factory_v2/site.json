@@ -348,7 +348,48 @@
         "R01G",
         "R01H",
         "R01C"
-      ]
+      ],
+      "tag_id": 1,
+      "zone_ru": "ПРИЁМКА",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 1,
+        "prim": "/World/Stations/R01/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          -16.314,
+          -8.3,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "R02",
@@ -399,7 +440,48 @@
         "R02H",
         "R02C",
         "R02W"
-      ]
+      ],
+      "tag_id": 2,
+      "zone_ru": "ПРИЁМКА",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 2,
+        "prim": "/World/Stations/R02/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          -16.314,
+          -5.4,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "R03",
@@ -449,7 +531,48 @@
         "R03G",
         "R03H",
         "R03C"
-      ]
+      ],
+      "tag_id": 3,
+      "zone_ru": "ПРИЁМКА",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 3,
+        "prim": "/World/Stations/R03/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          -16.314,
+          -2.5,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "R04",
@@ -499,7 +622,48 @@
         "R04G",
         "R04H",
         "R04C"
-      ]
+      ],
+      "tag_id": 4,
+      "zone_ru": "ПРИЁМКА",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 4,
+        "prim": "/World/Stations/R04/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          -16.314,
+          0.04,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "E01",
@@ -549,7 +713,48 @@
         "E01G",
         "E01H",
         "E01C"
-      ]
+      ],
+      "tag_id": 5,
+      "zone_ru": "ЭЛЕКТРОЩИТОВАЯ",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 5,
+        "prim": "/World/Stations/E01/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          -8.8,
+          9.264,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "E02",
@@ -599,7 +804,48 @@
         "E02G",
         "E02H",
         "E02C"
-      ]
+      ],
+      "tag_id": 6,
+      "zone_ru": "ЭЛЕКТРОЩИТОВАЯ",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 6,
+        "prim": "/World/Stations/E02/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          -6.5,
+          9.264,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "E03",
@@ -651,7 +897,48 @@
         "E03C",
         "E03A",
         "E03M"
-      ]
+      ],
+      "tag_id": 7,
+      "zone_ru": "ЭЛЕКТРОЩИТОВАЯ",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 7,
+        "prim": "/World/Stations/E03/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          -3.9,
+          9.264,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "E04",
@@ -701,7 +988,48 @@
         "E04G",
         "E04H",
         "E04C"
-      ]
+      ],
+      "tag_id": 8,
+      "zone_ru": "ЭЛЕКТРОЩИТОВАЯ",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 8,
+        "prim": "/World/Stations/E04/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          -1.55,
+          9.264,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "P01",
@@ -751,7 +1079,48 @@
         "P01G",
         "P01H",
         "P01C"
-      ]
+      ],
+      "tag_id": 9,
+      "zone_ru": "ВОДОПОДГОТОВКА",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 9,
+        "prim": "/World/Stations/P01/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          -2.85,
+          1.606,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "P02",
@@ -804,7 +1173,48 @@
         "P02B",
         "P02K",
         "P02F"
-      ]
+      ],
+      "tag_id": 10,
+      "zone_ru": "ВОДОПОДГОТОВКА",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 10,
+        "prim": "/World/Stations/P02/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          -0.85,
+          1.606,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "P03",
@@ -854,7 +1264,48 @@
         "P03G",
         "P03H",
         "P03C"
-      ]
+      ],
+      "tag_id": 11,
+      "zone_ru": "ВОДОПОДГОТОВКА",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 11,
+        "prim": "/World/Stations/P03/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          1.25,
+          1.606,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "P04",
@@ -905,7 +1356,48 @@
         "P04H",
         "P04C",
         "P04L"
-      ]
+      ],
+      "tag_id": 12,
+      "zone_ru": "ВОДОПОДГОТОВКА",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 12,
+        "prim": "/World/Stations/P04/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          3.25,
+          1.606,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "V01",
@@ -955,7 +1447,48 @@
         "V01G",
         "V01H",
         "V01C"
-      ]
+      ],
+      "tag_id": 13,
+      "zone_ru": "ВЕНТИЛЯЦИЯ",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 13,
+        "prim": "/World/Stations/V01/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          15.424,
+          5.7,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "V02",
@@ -1006,7 +1539,48 @@
         "V02H",
         "V02C",
         "V02D"
-      ]
+      ],
+      "tag_id": 14,
+      "zone_ru": "ВЕНТИЛЯЦИЯ",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 14,
+        "prim": "/World/Stations/V02/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          15.424,
+          2.4,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "V03",
@@ -1056,7 +1630,48 @@
         "V03G",
         "V03H",
         "V03C"
-      ]
+      ],
+      "tag_id": 15,
+      "zone_ru": "ВЕНТИЛЯЦИЯ",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 15,
+        "prim": "/World/Stations/V03/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          15.424,
+          -1.0,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     },
     {
       "id": "V04",
@@ -1106,7 +1721,48 @@
         "V04G",
         "V04H",
         "V04C"
-      ]
+      ],
+      "tag_id": 16,
+      "zone_ru": "ВЕНТИЛЯЦИЯ",
+      "apriltag": {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "tag_id": 16,
+        "prim": "/World/Stations/V04/AprilTag",
+        "panel_center_uv_m": [
+          0.0,
+          -0.345
+        ],
+        "inner_size_m": 0.15,
+        "quiet_zone_size_m": 0.19,
+        "corners_uv_m": [
+          [
+            -0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.27
+          ],
+          [
+            0.075,
+            -0.42
+          ],
+          [
+            -0.075,
+            -0.42
+          ]
+        ],
+        "world_center_m": [
+          15.424,
+          -4.68,
+          0.155
+        ],
+        "canonical_rectified_px": [
+          1680,
+          960
+        ],
+        "px_per_m": 1000.0
+      }
     }
   ],
   "verified_stops": "polished_verified_stops.json",
@@ -1127,8 +1783,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "R01G",
@@ -1142,6 +1807,19 @@
         -16.32,
         -8.115,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1156,6 +1834,19 @@
         -16.32,
         -8.495,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1170,6 +1861,19 @@
         -16.32,
         -8.875,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1188,8 +1892,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "R02G",
@@ -1203,6 +1916,19 @@
         -16.32,
         -5.215,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1217,6 +1943,19 @@
         -16.32,
         -5.595,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1231,6 +1970,19 @@
         -16.32,
         -5.975,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1249,8 +2001,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "R03G",
@@ -1264,6 +2025,19 @@
         -16.32,
         -2.315,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1278,6 +2052,19 @@
         -16.32,
         -2.695,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1292,6 +2079,19 @@
         -16.32,
         -3.075,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1310,8 +2110,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "R04G",
@@ -1325,6 +2134,19 @@
         -16.32,
         0.225,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1339,6 +2161,19 @@
         -16.32,
         -0.155,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1353,6 +2188,19 @@
         -16.32,
         -0.535,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1371,8 +2219,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "E01G",
@@ -1386,6 +2243,19 @@
         -8.615,
         9.27,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1400,6 +2270,19 @@
         -8.995,
         9.27,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1414,6 +2297,19 @@
         -9.375,
         9.27,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1432,8 +2328,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "E02G",
@@ -1447,6 +2352,19 @@
         -6.315,
         9.27,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1461,6 +2379,19 @@
         -6.695,
         9.27,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1475,6 +2406,19 @@
         -7.075,
         9.27,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1493,8 +2437,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "E03G",
@@ -1508,6 +2461,19 @@
         -3.715,
         9.27,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1522,6 +2488,19 @@
         -4.095,
         9.27,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1536,6 +2515,19 @@
         -4.475,
         9.27,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1554,8 +2546,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "E04G",
@@ -1569,6 +2570,19 @@
         -1.365,
         9.27,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1583,6 +2597,19 @@
         -1.745,
         9.27,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1597,6 +2624,19 @@
         -2.125,
         9.27,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1615,8 +2655,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "P01G",
@@ -1630,6 +2679,19 @@
         -3.035,
         1.6,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1644,6 +2706,19 @@
         -2.655,
         1.6,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1658,6 +2733,19 @@
         -2.275,
         1.6,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1676,8 +2764,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "P02G",
@@ -1691,6 +2788,19 @@
         -1.035,
         1.6,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1705,6 +2815,19 @@
         -0.655,
         1.6,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1719,6 +2842,19 @@
         -0.275,
         1.6,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1737,8 +2873,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "P03G",
@@ -1752,6 +2897,19 @@
         1.065,
         1.6,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1766,6 +2924,19 @@
         1.445,
         1.6,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1780,6 +2951,19 @@
         1.825,
         1.6,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1798,8 +2982,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "P04G",
@@ -1813,6 +3006,19 @@
         3.065,
         1.6,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1827,6 +3033,19 @@
         3.445,
         1.6,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1841,6 +3060,19 @@
         3.825,
         1.6,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1859,8 +3091,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "V01G",
@@ -1874,6 +3115,19 @@
         15.43,
         5.515,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1888,6 +3142,19 @@
         15.43,
         5.895,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1902,6 +3169,19 @@
         15.43,
         6.275,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1920,8 +3200,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "V02G",
@@ -1935,6 +3224,19 @@
         15.43,
         2.215,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -1949,6 +3251,19 @@
         15.43,
         2.595,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -1963,6 +3278,19 @@
         15.43,
         2.975,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -1981,8 +3309,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.51,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "V03G",
@@ -1996,6 +3333,19 @@
         15.43,
         -1.15,
         0.5
+      ],
+      "panel_uv_m": [
+        0.15,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.15,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -2010,6 +3360,19 @@
         15.43,
         -0.79,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.21,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.21,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -2024,6 +3387,19 @@
         15.43,
         -0.425,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -2042,8 +3418,17 @@
       "scale": {
         "min": 0,
         "max": 120,
-        "sweep_deg": 270
-      }
+        "start_angle_deg": 225.0,
+        "sweep_deg": 270.0,
+        "direction": "clockwise"
+      },
+      "panel_uv_m": [
+        0.565,
+        0.0
+      ],
+      "display_kind": "analog",
+      "dial_radius_m": 0.145,
+      "outer_radius_m": 0.176
     },
     {
       "id": "V04G",
@@ -2057,6 +3442,19 @@
         15.43,
         -4.865,
         0.5
+      ],
+      "panel_uv_m": [
+        0.185,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        0.185,
+        0.04
+      ],
+      "screen_size_m": [
+        0.26,
+        0.135
       ]
     },
     {
@@ -2071,6 +3469,19 @@
         15.43,
         -4.485,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.195,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.195,
+        0.035
+      ],
+      "screen_size_m": [
+        0.25,
+        0.13
       ]
     },
     {
@@ -2085,6 +3496,19 @@
         15.43,
         -4.105,
         0.5
+      ],
+      "panel_uv_m": [
+        -0.575,
+        0.0
+      ],
+      "display_kind": "digital",
+      "screen_center_uv_m": [
+        -0.575,
+        0.03
+      ],
+      "screen_size_m": [
+        0.26,
+        0.13
       ]
     },
     {
@@ -2252,5 +3676,55 @@
     "status": "unmapped",
     "source_topic": "/scan",
     "sensor_frame": "lidar_link"
+  },
+  "apriltag_panel_standard": {
+    "dictionary": "DICT_APRILTAG_36h11",
+    "canonical_rectified_px": [
+      1680,
+      960
+    ],
+    "px_per_m": 1000.0,
+    "panel_center_uv_m": [
+      0.0,
+      -0.345
+    ],
+    "inner_size_m": 0.15,
+    "quiet_zone_size_m": 0.19,
+    "corners_uv_m": [
+      [
+        -0.075,
+        -0.27
+      ],
+      [
+        0.075,
+        -0.27
+      ],
+      [
+        0.075,
+        -0.42
+      ],
+      [
+        -0.075,
+        -0.42
+      ]
+    ]
+  },
+  "humanoid_actor": {
+    "prim": "/World/Actors/Worker01",
+    "height_m": 1.75,
+    "lidar_collider_z_m": [
+      0.16,
+      1.72
+    ],
+    "parked_xy_m": [
+      5.0,
+      7.6
+    ],
+    "crossing_x_m": 5.0,
+    "crossing_y_range_m": [
+      2.05,
+      5.15
+    ],
+    "active": false
   }
 }

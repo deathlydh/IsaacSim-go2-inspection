@@ -1,94 +1,120 @@
-"""Build or verify the standalone Factory V2 OpenUSD scene and site files."""
+"""Build or verify the standalone Factory V2/V3 OpenUSD scene and site files."""
 
 import argparse
 import json
 import math
 from pathlib import Path
+import re
+import sys
 
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, UsdUtils
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from factory_v2_extras import mount_instruments, show_indications
 from factory_v2_hall import air_systems, architecture, electrical, frame, receiving, sign, third_party, water
 from factory_v2_layout import (FACE_Z, INSTRUMENT_TYPES, PANEL, POINTS, ROUTES, SPAWN,
                                STATIONS, evaluation, profile)
+from humanoid_actor import (CROSSING_X, CROSSING_Y_END, CROSSING_Y_START,
+                            LIDAR_COLLIDER_Z_MAX, LIDAR_COLLIDER_Z_MIN,
+                            PARKED_XY, WORKER_HEIGHT_M, WORKER_PRIM_PATH,
+                            add_humanoid_worker)
+from instrument_models import (
+    author_digital_screen,
+    author_temperature_needle,
+    build_instrument_hardware_classes,
+    build_station_lower_bar,
+    define_pbr_material,
+    ensure_pbr_textures,
+    generate_station_v2_textures,
+    mount_mandatory_instrument,
+    smooth_cylinder_mesh,
+    textured_floor_quad,
+    textured_plane_x,
+    uv_box_mesh,
+)
+from sim.instrument_simulator import (
+    APRILTAG_CENTER_UV_M,
+    APRILTAG_CORNERS_UV_M,
+    APRILTAG_INNER_SIZE_M,
+    APRILTAG_QUIET_SIZE_M,
+    CANONICAL_PANEL_H_PX,
+    CANONICAL_PANEL_W_PX,
+    PX_PER_M,
+    STATION_TAG_IDS,
+    ZONE_META,
+    render_floor_pad_decal,
+    render_industrial_sign,
+)
 
 
-ROOT = Path(__file__).resolve().parents[2]
-PALETTE = {
-    "concrete": ((0.28, 0.32, 0.34), 0, .85),
-    "wall": ((0.57, 0.63, 0.64), 0, .8),
-    "dark": ((.045, .063, .075), 0.15, .65),
-    "steel": ((.37, .43, .47), .52, .38),
-    "teal": ((.03, .28, .31), .22, .44),
-    "orange": ((.92, .29, .045), .04, .46),
-    "yellow": ((.90, .65, .10), 0, .64),
-    "blue": ((.08, .34, .55), .10, .54),
-    "lane_blue": ((.048, .47, .69), 0, .60),
-    "white": ((.86, .90, .88), 0, .62),
-    "face": ((.82, .87, .82), 0, .9),
-    "ink": ((.018, .024, .021), 0, .92),
-    "lcd": ((.08, .14, .09), 0, .85),
-    "diffuser": ((.91, .95, .91), 0, .94),
-    "door": ((.32, .37, .39), .04, .89),
-    "digits": ((.42, .89, .52), 0, .8),
-    "red": ((.84, .09, .03), 0, .52),
-    "airblue": ((.095, .27, .36), .29, .54),
-    "switchgear": ((.25, .34, .23), .19, .64),
-    "cardboard": ((.49, .31, .16), 0, .83),
-    "panel": ((.16, .24, .27), .18, .62),
-    "rubber": ((.19, .22, .24), 0, .93),
+# Solid / tinted industrial materials (non-albedo-textured materials still share subtle normal/roughness maps)
+SOLID_PALETTE = {
+    "teal": ((0.149, 0.361, 0.400), 0.18, 0.46, "switchgear"),         # #265C66 IP65 grey-teal
+    "orange": ((0.90, 0.30, 0.05), 0.08, 0.44, "switchgear"),
+    "blue": ((0.09, 0.34, 0.56), 0.14, 0.48, "switchgear"),
+    "lane_blue": ((0.05, 0.48, 0.72), 0.0, 0.58, None),
+    "white": ((0.88, 0.91, 0.90), 0.0, 0.60, None),
+    "face": ((0.949, 0.957, 0.941), 0.0, 0.72, None),
+    "ink": ((0.02, 0.025, 0.025), 0.0, 0.90, None),
+    "lcd": ((0.043, 0.075, 0.086), 0.0, 0.42, None),
+    "diffuser": ((0.94, 0.97, 0.94), 0.0, 0.92, None),
+    "door": ((0.33, 0.38, 0.41), 0.15, 0.58, "switchgear"),
+    "digits": ((0.20, 0.95, 0.53), 0.0, 0.40, None),
+    "red": ((0.84, 0.10, 0.06), 0.05, 0.46, None),
+    "needle_red": ((0.851, 0.118, 0.094), 0.0, 0.38, None),            # #D91E18 vivid needle
+    "brass": ((0.76, 0.58, 0.24), 0.92, 0.30, "brushed_steel"),
+    "airblue": ((0.12, 0.30, 0.42), 0.28, 0.50, "switchgear"),
+    "cardboard": ((0.50, 0.33, 0.18), 0.0, 0.84, "concrete_floor"),
+    "panel": ((0.18, 0.25, 0.29), 0.42, 0.44, "brushed_steel"),
+    "led_green": ((0.16, 0.96, 0.48), 0.0, 0.25, None),
+    "led_amber": ((0.98, 0.74, 0.16), 0.0, 0.25, None),
+    "led_red": ((0.98, 0.22, 0.18), 0.0, 0.25, None),
 }
-# Five columns per glyph, seven rows, row-major. All lettering is local geometry.
-FONT = {letter: tuple(int(row, 16) for row in rows.split()) for letter, rows in {
-    "0":"0E 11 13 15 19 11 0E", "1":"04 0C 04 04 04 04 0E",
-    "2":"0E 11 01 02 04 08 1F", "3":"1E 01 01 0E 01 01 1E",
-    "4":"02 06 0A 12 1F 02 02", "5":"1F 10 10 1E 01 01 1E",
-    "6":"06 08 10 1E 11 11 0E", "7":"1F 01 02 04 08 08 08",
-    "8":"0E 11 11 0E 11 11 0E", "9":"0E 11 11 0F 01 02 0C",
-    "A":"0E 11 11 1F 11 11 11", "B":"1E 11 11 1E 11 11 1E",
-    "C":"0F 10 10 10 10 10 0F", "D":"1E 11 11 11 11 11 1E",
-    "E":"1F 10 10 1E 10 10 1F", "F":"1F 10 10 1E 10 10 10",
-    "G":"0F 10 10 13 11 11 0F", "H":"11 11 11 1F 11 11 11",
-    "I":"0E 04 04 04 04 04 0E", "L":"10 10 10 10 10 10 1F",
-    "K":"11 12 14 18 14 12 11",
-    "M":"11 1B 15 15 11 11 11", "N":"11 19 15 13 11 11 11",
-    "O":"0E 11 11 11 11 11 0E", "P":"1E 11 11 1E 10 10 10",
-    "R":"1E 11 11 1E 14 12 11", "S":"0F 10 10 0E 01 01 1E",
-    "T":"1F 04 04 04 04 04 04", "U":"11 11 11 11 11 11 0E",
-    "V":"11 11 11 11 11 0A 04", "W":"11 11 11 15 15 1B 11",
-    "Y":"11 11 0A 04 04 04 04", "-":"00 00 00 1F 00 00 00",
-    " ":"00 00 00 00 00 00 00", "%":"19 19 02 04 08 13 13",
-    "°":"06 09 09 06 00 00 00", "p":"00 00 1E 11 1E 10 10",
-    "m":"00 00 1A 15 15 15 15", ".":"00 00 00 00 00 06 06",
-    "a":"00 00 0E 01 0F 11 0F", "b":"10 10 16 19 11 11 1E",
-    "r":"00 00 16 19 10 10 10", "k":"10 10 12 14 18 14 12",
-    "g":"00 00 0F 11 0F 01 0E", "h":"10 10 16 19 11 11 11",
-    "z":"00 00 1F 02 04 08 1F", "/":"01 01 02 04 08 10 10",
-    "³":"07 01 03 01 07 00 00",
-}.items()}
+
+PBR_MATERIAL_MAP = {
+    "concrete": "concrete_floor",
+    "wall": "wall_panel",
+    "steel": "brushed_steel",
+    "switchgear": "switchgear",
+    "safety_stripes": "safety_stripes",
+    "yellow": "yellow_polymer",
+    "dark": "dark_anodized",
+    "rubber": "rubber",
+}
+
+DEFAULT_TILE_M = {
+    "concrete": 2.4,
+    "wall": 2.6,
+    "steel": 0.75,
+    "switchgear": 0.9,
+    "safety_stripes": 0.55,
+    "yellow": 0.45,
+    "dark": 0.65,
+    "rubber": 0.45,
+}
 
 
 class Scene:
-    def __init__(self):
+    def __init__(self, *, write_textures: bool = True):
+        self.write_textures = bool(write_textures)
+        self.tex_v2_dir = ROOT / "scenes/textures/v2"
+        if self.write_textures:
+            self.tex_v2_dir.mkdir(parents=True, exist_ok=True)
+        self.pbr_maps = ensure_pbr_textures(ROOT, size=1024, force=False)
+
         self.stage = Usd.Stage.CreateInMemory()
         UsdGeom.SetStageUpAxis(self.stage, UsdGeom.Tokens.z)
         UsdGeom.SetStageMetersPerUnit(self.stage, 1)
-        self.stage.GetRootLayer().documentation = "Generated by tools/isaac/build_factory_v2.py."
+        self.stage.GetRootLayer().documentation = "Generated by tools/isaac/build_factory_v2.py (Product V3)."
         self.world = UsdGeom.Xform.Define(self.stage, "/World").GetPrim()
         self.stage.SetDefaultPrim(self.world)
-        self.materials = {}
-        for name, (color, metal, rough) in PALETTE.items():
-            path = f"/World/Materials/{name}"
-            material = self.materials[name] = UsdShade.Material.Define(self.stage, path)
-            surface = UsdShade.Shader.Define(self.stage, path + "/Surface")
-            surface.CreateIdAttr("UsdPreviewSurface")
-            surface.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*color))
-            surface.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(metal)
-            surface.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(rough)
-            if name in ("digits", "white", "red", "lane_blue", "diffuser"):
-                strength = {"digits": .75, "white": .04, "red": .18, "lane_blue": .09, "diffuser": 1.4}[name]
-                surface.CreateInput("emissiveColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*color) * strength)
-            material.CreateSurfaceOutput().ConnectToSource(surface.ConnectableAPI(), "surface")
+
+        self.materials: dict[str, UsdShade.Material] = {}
+        self._init_materials()
+
         physics = UsdPhysics.Scene.Define(self.stage, "/PhysicsScene")
         physics.CreateGravityDirectionAttr((0, 0, -1))
         physics.CreateGravityMagnitudeAttr(9.81)
@@ -102,61 +128,164 @@ class Scene:
         ):
             prim.CreateAttribute("physxScene:" + name, typ, custom=False).Set(value)
 
+    def _init_materials(self) -> None:
+        # 1. Full 1K tileable PBR materials wired via UsdUVTexture + UsdPrimvarReader_float2
+        for mat_name, pbr_key in PBR_MATERIAL_MAP.items():
+            slots = self.pbr_maps[pbr_key]
+            self.materials[mat_name] = define_pbr_material(
+                self.stage,
+                f"/World/Materials/{mat_name}",
+                albedo_path=slots["albedo"].as_posix(),
+                normal_path=slots.get("normal").as_posix() if "normal" in slots else None,
+                roughness_path=slots.get("roughness").as_posix() if "roughness" in slots else None,
+                metallic_path=slots.get("metallic").as_posix() if "metallic" in slots else None,
+                wrap="repeat",
+            )
+
+        # 2. Tinted industrial powder-coat, brass, emissive LEDs, and vivid needle materials
+        emissive_strengths = {
+            "digits": 0.72,
+            "white": 0.04,
+            "red": 0.16,
+            "needle_red": 0.24,
+            "lane_blue": 0.08,
+            "diffuser": 1.45,
+            "led_green": 1.15,
+            "led_amber": 1.10,
+            "led_red": 1.15,
+        }
+        for name, (color, metal, rough, normal_src) in SOLID_PALETTE.items():
+            em = None
+            if name in emissive_strengths:
+                s = emissive_strengths[name]
+                em = (color[0] * s, color[1] * s, color[2] * s)
+            norm_path = self.pbr_maps[normal_src]["normal"].as_posix() if normal_src else None
+            self.materials[name] = define_pbr_material(
+                self.stage,
+                f"/World/Materials/{name}",
+                diffuse_color=color,
+                normal_path=norm_path,
+                metallic=metal,
+                roughness=rough,
+                emissive_color=em,
+                wrap="repeat",
+            )
+
+        # 3. Subtle anti-reflective glass lens for analog gauges
+        self.materials["glass"] = define_pbr_material(
+            self.stage,
+            "/World/Materials/glass",
+            diffuse_color=(0.92, 0.96, 1.0),
+            metallic=0.0,
+            roughness=0.07,
+            opacity=0.06,
+        )
+
+    def texture_material(
+        self,
+        key: str,
+        png_path: Path,
+        *,
+        emissive: bool = False,
+        emissive_scale: float = 0.55,
+        alpha: bool = False,
+        roughness: float = 0.55,
+        metallic: float = 0.0,
+    ) -> UsdShade.Material:
+        """Get or define a clamped UV-textured material pointing at `png_path`."""
+        safe = re.sub(r"[^A-Za-z0-9_]", "_", key)
+        mat_key = f"tex_{safe}"
+        if mat_key in self.materials:
+            return self.materials[mat_key]
+        asset = png_path.as_posix()
+        mat = define_pbr_material(
+            self.stage,
+            f"/World/Materials/{mat_key}",
+            albedo_path=asset,
+            roughness=roughness,
+            metallic=metallic,
+            emissive_texture_path=asset if emissive else None,
+            emissive_scale=emissive_scale,
+            use_alpha_opacity=alpha,
+            wrap="clamp",
+        )
+        self.materials[mat_key] = mat
+        return mat
+
+    def save_texture_material(
+        self,
+        key: str,
+        pil_image,
+        *,
+        emissive: bool = False,
+        emissive_scale: float = 0.55,
+        alpha: bool = False,
+        roughness: float = 0.55,
+        metallic: float = 0.0,
+    ) -> UsdShade.Material:
+        """Save a PIL image into `scenes/textures/v2/{key}.png` (only if changed) and bind a material."""
+        import io
+        safe = re.sub(r"[^A-Za-z0-9_]", "_", key)
+        png_path = self.tex_v2_dir / f"{safe}.png"
+        if self.write_textures or not png_path.is_file():
+            png_path.parent.mkdir(parents=True, exist_ok=True)
+            buf = io.BytesIO()
+            pil_image.save(buf, format="PNG", optimize=True)
+            data = buf.getvalue()
+            if not png_path.is_file() or png_path.read_bytes() != data:
+                png_path.write_bytes(data)
+        return self.texture_material(
+            safe, png_path, emissive=emissive, emissive_scale=emissive_scale,
+            alpha=alpha, roughness=roughness, metallic=metallic,
+        )
+
     def bind(self, shape, material):
         UsdShade.MaterialBindingAPI.Apply(shape.GetPrim()).Bind(self.materials[material])
 
-    def box(self, name, xyz, size, material, solid=False):
-        shape = UsdGeom.Cube.Define(self.stage, "/World/" + name)
-        shape.CreateSizeAttr(1.0)
-        shape.CreateExtentAttr([(-.5, -.5, -.5), (.5, .5, .5)])
-        transform = UsdGeom.XformCommonAPI(shape)
-        transform.SetTranslate(xyz)
-        transform.SetScale(size)
-        self.bind(shape, material)
-        if solid:
-            UsdPhysics.CollisionAPI.Apply(shape.GetPrim())
-        return shape
+    def box(self, name, xyz, size, material, solid=False, tile_m=None, no_shadow=False):
+        t = DEFAULT_TILE_M.get(material, 0.8) if tile_m is None else tile_m
+        return uv_box_mesh(
+            self.stage,
+            "/World/" + name,
+            xyz,
+            size,
+            self.materials[material],
+            tile_m=t,
+            solid=solid,
+            no_shadow=no_shadow,
+        )
 
-    def cylinder(self, name, xyz, axis, radius, length, material, solid=False):
-        shape = UsdGeom.Cylinder.Define(self.stage, "/World/" + name)
-        shape.CreateAxisAttr(axis)
-        shape.CreateRadiusAttr(radius)
-        shape.CreateHeightAttr(length)
-        extents = [radius] * 3
-        extents["XYZ".index(axis)] = length / 2
-        shape.CreateExtentAttr([tuple(-n for n in extents), tuple(extents)])
-        UsdGeom.XformCommonAPI(shape).SetTranslate(xyz)
-        self.bind(shape, material)
-        if solid:
-            UsdPhysics.CollisionAPI.Apply(shape.GetPrim())
+    def cylinder(self, name, xyz, axis, radius, length, material, solid=False, segments=48, bevel=0.0):
+        return smooth_cylinder_mesh(
+            self.stage,
+            "/World/" + name,
+            xyz,
+            axis,
+            radius,
+            length,
+            self.materials[material],
+            segments=segments,
+            tile_m=DEFAULT_TILE_M.get(material, 0.6),
+            solid=solid,
+            bevel=bevel,
+        )
 
     def quads(self, name, polygons, material):
         shape = UsdGeom.Mesh.Define(self.stage, "/World/" + name)
         points = [point for poly in polygons for point in poly]
-        shape.CreatePointsAttr(points)
+        pts = [Gf.Vec3f(float(p[0]), float(p[1]), float(p[2])) for p in points]
+        shape.CreatePointsAttr(pts)
         shape.CreateFaceVertexCountsAttr([len(poly) for poly in polygons])
         shape.CreateFaceVertexIndicesAttr(list(range(len(points))))
         shape.CreateSubdivisionSchemeAttr("none")
         shape.CreateDoubleSidedAttr(True)
+        shape.CreateExtentAttr(UsdGeom.PointBased.ComputeExtent(pts))
+        # Generate planar XY UVs so PBR materials shade cleanly on quads too
+        uvs = [Gf.Vec2f(float(p[0]) * 0.5, float(p[1]) * 0.5) for p in points]
+        pv = UsdGeom.PrimvarsAPI(shape).CreatePrimvar("st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex)
+        pv.Set(uvs)
         self.bind(shape, material)
-
-    def label(self, name, xyz, text, height, material, floor=False):
-        # Front faces point west. Horizontal screen coordinate points toward -Y.
-        x, y, z = xyz
-        step = height / 7
-        start = -(6 * len(text) - 1) * step / 2
-        polygons = []
-        for i, char in enumerate(text):
-            for row, mask in enumerate(FONT[char]):
-                for col in range(5):
-                    if mask & (16 >> col):
-                        a = y - (start + (6 * i + col) * step)
-                        b = z + (3.5 - row) * step
-                        polygons.append([(x, a, b), (x, a - step, b),
-                                         (x, a - step, b - step), (x, a, b - step)])
-        if floor:
-            polygons = [[(x+y-u, y+v-z, z) for _, u, v in poly] for poly in polygons]
-        self.quads(name, polygons, material)
+        return shape
 
     def camera(self, name, eye, target, focal=22, span=None):
         camera = UsdGeom.Camera.Define(self.stage, "/World/Review/" + name)
@@ -180,7 +309,6 @@ class Scene:
                 author(option)
         variants.SetVariantSelection(options[0])
 
-
     def layout_markings(self):
         # Keep the through-lanes continuous. Side approaches are marked by their pads.
         for name, color, z, points in (
@@ -197,7 +325,6 @@ class Scene:
                     cy = (y1 + y2) / 2 + (.70 * direction if dx else 0)
                     hx, hy = (abs(dx) or .065) / 2, (abs(dy) or .065) / 2
                     rectangles.append((cx - hx, cy - hy, cx + hx, cy + hy))
-            # Split adjacent paint into nonoverlapping faces even where two runs meet.
             xs = sorted({rect[i] for rect in rectangles for i in (0, 2)})
             ys = sorted({rect[i] for rect in rectangles for i in (1, 3)})
             polygons = []
@@ -207,6 +334,7 @@ class Scene:
                            for a, b, c, d in rectangles):
                         polygons.append([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)])
             self.quads(f"Markings/Lane{name}", polygons, color)
+
         for station in STATIONS:
             x, y = station.stop
             def rectangle(x0, x1, y0, y1):
@@ -218,7 +346,12 @@ class Scene:
                 rectangle(-.555, .555, -.595, -.555),
                 rectangle(-.555, .555, .555, .595),
             ], "white")
-            self.label(f"Markings/{station.id}_ID", (x, y, .0035), station.id, .29, "white", floor=True)
+            # Crisp TrueType floor stop decal (replaces 5x7 pixel font!)
+            pad_img = render_floor_pad_decal(station.id, subtitle=f"TAG #{STATION_TAG_IDS[station.id]:02d}",
+                                             style="station", size_px=512)
+            pad_mat = self.save_texture_material(f"floor_pad_{station.id}", pad_img, alpha=True, roughness=0.72)
+            textured_floor_quad(self.stage, f"/World/Markings/{station.id}_ID",
+                                (x, y), (1.06, 1.06), .0036, pad_mat)
 
         for name, x, y, yaw, mat in (
             ("Main", -4.98, POINTS["west_split"][1], 0, "yellow"),
@@ -235,96 +368,100 @@ class Scene:
                        [[(x+u*c-v*s, y+u*s+v*c, .0040) for u, v in outline]], mat)
         for i in range(6):
             self.box(f"Markings/DockWear{i}", (-12.9+i*.35, -9.28, .00125),
-                     (.09, .72+(i % 3)*.18, .0025), "rubber")
+                     (.09, .72+(i % 3)*.18, .0025), "rubber", no_shadow=True)
         # Floor paint lies in thin offset planes and should not cast shadows on the slab.
         markings = self.stage.GetPrimAtPath("/World/Markings")
         for prim in markings.GetChildren():
             UsdGeom.PrimvarsAPI(prim).CreatePrimvar("doNotCastShadows", Sdf.ValueTypeNames.Bool).Set(True)
         sign(self, "Structure/BlindCornerTag", (-9.68, -.93, .92), 0,
-             "PROCESS", 1.60, height=.18)
+             "PROCESS", 1.60, height=.18, subtext="CAUTION • BLIND CORNER", theme="safety")
         sign(self, "Structure/SplitTag", (5.0, 5.66, 1.12), 90,
-             "WATER - AIR", 2.02, height=.145)
-
-    def instrument_templates(self):
-        self.stage.CreateClassPrim("/World/InstrumentModules")
-        for suffix, kind, unit, title, _ in INSTRUMENT_TYPES:
-            key = "InstrumentModules/" + suffix
-            UsdGeom.Xform.Define(self.stage, "/World/" + key)
-            if kind == "temperature":
-                self.cylinder(key + "/Body", (.059, 0, 0), "X", .176, .112, "dark")
-                self.cylinder(key + "/Dial", (.004, 0, 0), "X", .154, .006, "face")
-                # An annular metal bezel around the recessed dial.
-                angles = [math.tau * i / 48 for i in range(49)]
-                self.quads(key + "/Bezel", [
-                    [(-.004, radius * math.cos(a), radius * math.sin(a))
-                     for a, radius in ((first, .156), (last, .156),
-                                       (last, .176), (first, .176))]
-                    for first, last in zip(angles, angles[1:])
-                ], "steel")
-                for i in range(13):
-                    a = math.radians(225 - i*22.5)
-                    dx, dz = math.cos(a), math.sin(a)
-                    length = .015 if i % 3 == 0 else .008
-                    self.quads(f"{key}/Tick{i}",
-                               [[(-.001, -r*dx-t*dz, r*dz-t*dx)
-                                 for r, t in ((.153, -.003), (.153, .003),
-                                              (.153-length, .003), (.153-length, -.003))]], "ink")
-                    if i % 3 == 0:
-                        self.label(f"{key}/Scale{i}", (-.002, -dx*.112, dz*.112),
-                                   str(i*10), .021, "ink")
-                self.label(key + "/Type", (-.002, 0, -.035), title, .027, "ink")
-                self.label(key + "/Unit", (-.002, 0, -.076), unit, .031, "ink")
-                self.cylinder(key + "/Pin", (-.005, 0, 0), "X", .011, .009, "dark")
-            else:
-                width, height, case = {"gas": (.35, .405, "yellow"),
-                                       "humidity": (.335, .384, "teal"),
-                                       "carbon_dioxide": (.36, .354, "steel")}[kind]
-                self.box(key + "/Body", (.056, 0, 0), (.111, width, height), case)
-                self.box(key + "/Screen", (0, 0, .035), (.008, width-.060, .222), "lcd")
-                self.label(key + "/Type", (-.007, 0, .111), title, .034, "white")
-                self.label(key + "/Unit", (-.007, 0, -.054), unit, .032, "white")
-                if kind == "gas":
-                    self.box(key + "/Sensor", (.003, 0, -.136), (.026, .232, .082), "dark")
-                    for i in range(7):
-                        self.cylinder(f"{key}/Inlet{i}", (-.012, .028 * (i-3), -.137),
-                                      "X", .009, .005, "steel")
-                elif kind == "humidity":
-                    for i in range(5):
-                        self.box(f"{key}/Vent{i}", (-.002, .031 * (i-2), -.134),
-                                 (.012, .016, .060), "dark")
-                    self.cylinder(key + "/Probe", (.048, .119, -.198), "Z", .019, .069, "steel")
-                else:
-                    self.box(key + "/LowerTrim", (-.003, 0, -.123), (.014, .31, .065), "dark")
-                    self.cylinder(key + "/HealthLED", (-.013, -.108, -.123), "X", .012, .008, "digits")
+             "WATER - AIR", 2.02, height=.145, subtext="PROCESS CORRIDOR JUNCTION")
 
     def stations(self, equipped):
+        eval_data = evaluation()
         if equipped:
-            self.instrument_templates()
+            build_instrument_hardware_classes(self)
+            self._v2_tex = generate_station_v2_textures(
+                self.tex_v2_dir, STATIONS, eval_data
+            ) if self.write_textures else self._existing_station_v2_textures(eval_data)
+            dial_mat = self.texture_material("dial_temp_wika", self._v2_tex["dial_temp"], roughness=0.62)
+
         for s in STATIONS:
             key = "Stations/" + s.id
             frame(self, key, (*s.face, FACE_Z), s.yaw)
             depth, width, height = PANEL
-            self.box(key + "/Backboard", (.121, 0, .02), (.038, width, height), "panel", True)
+            # Metallic backboard with crisp perimeter frame, legs, feet, busbar & cable conduits
+            self.box(key + "/Backboard", (.121, 0, .02), (.038, width, height), "panel", True, tile_m=0.8)
+            self.box(key + "/TrimTop", (.099, 0, .488), (.014, width + .012, .024), "steel")
+            self.box(key + "/TrimBot", (.099, 0, -.448), (.014, width + .012, .024), "steel")
             for i, side in enumerate((-.64, .64)):
                 self.box(f"{key}/Leg{i}", (.175, side, -.20), (.088, .081, .60), "dark", True)
                 self.box(f"{key}/Foot{i}", (.17, side, -.48), (.20, .23, .04), "steel")
             self.box(key + "/Busbar", (.198, 0, -.25), (.045, 1.52, .06), "dark")
-            self.label(key + "/Plate", (.099, 0, -.312), s.id, .062, "white")
+            # Horizontal cable conduit behind instruments
+            self.cylinder(key + "/CableConduit", (.112, 0, -.245), "Y", .016, 1.48, "dark", segments=24)
+
             if not equipped:
                 self.box(key + "/Blank", (.092, 0, 0), (.025, 1.50, .45), "dark")
-                self.label(key + "/Reserve", (.077, 0, 0), "RESERVE", .085, "steel")
+                res_mat = self.save_texture_material(
+                    "station_reserve", render_industrial_sign("RESERVE", subtext=s.id, theme="dark"), roughness=0.55
+                )
+                textured_plane_x(self.stage, f"/World/{key}/Reserve", (.077, 0.0, 0.0), 1.20, 0.28, res_mat)
                 continue
+
+            # Flush lower bar: centered AprilTag (tag36h11 ID 1..16), left STATION plate, right Zone Badge
+            plate_mat = self.texture_material(f"plate_{s.id}", self._v2_tex[f"plate_{s.id}"], roughness=0.42, metallic=0.35)
+            tag_mat = self.texture_material(f"tag_{s.id}", self._v2_tex[f"tag_{s.id}"], roughness=0.85, metallic=0.0)
+            badge_mat = self.texture_material(f"badge_{s.id}", self._v2_tex[f"badge_{s.id}"], roughness=0.45, metallic=0.25)
+            build_station_lower_bar(self, s.id, s.zone, plate_mat, tag_mat, badge_mat)
+
+            # Mount 4 realistic industrial instruments (T, G, H, C)
             for suffix, kind, _, _, side in INSTRUMENT_TYPES:
                 side = s.instrument_side(suffix, side)
                 ident = s.id + suffix
-                path = f"{key}/{ident}"
-                prim = frame(self, path, (0, side, 0)).GetPrim()
-                prim.GetReferences().AddInternalReference(f"/World/InstrumentModules/{suffix}")
-                self.box(path + "/Clamp", (.118, 0, 0), (.028, .29, .31), "steel")
-                self.label(path + "/ID", (-.007, 0, -.231), ident, .033, "white")
+                id_mat = self.texture_material(f"id_{ident}", self._v2_tex[f"id_{ident}"], roughness=0.48, metallic=0.30)
+                mount_mandatory_instrument(self, s.id, suffix, kind, side, dial_mat, id_mat)
+                # Cable drop from instrument gland into panel conduit
+                self.cylinder(f"{key}/{ident}/CableDrop", (.080, side, -.215), "Z", .008, .08, "rubber", segments=16)
+
             mount_instruments(self, s.id)
+
         if equipped:
             self.variant("indication", ("normal", "deviation"), self.indications)
+
+    def _existing_station_v2_textures(self, eval_data: dict[str, dict]) -> dict[str, Path]:
+        """Resolve expected PNG paths during read-only `--check` runs (generate only if absent)."""
+        if not (self.tex_v2_dir / "dial_temperature_wika.png").is_file():
+            return generate_station_v2_textures(self.tex_v2_dir, STATIONS, eval_data)
+        paths: dict[str, Path] = {"dial_temp": self.tex_v2_dir / "dial_temperature_wika.png"}
+        for s in STATIONS:
+            tag_id = STATION_TAG_IDS[s.id]
+            paths[f"tag_{s.id}"] = self.tex_v2_dir / f"apriltag_36h11_{tag_id:02d}.png"
+            paths[f"plate_{s.id}"] = self.tex_v2_dir / f"plate_{s.id}.png"
+            paths[f"badge_{s.id}"] = self.tex_v2_dir / f"badge_{s.id}.png"
+            for suffix in ("T", "G", "H", "C"):
+                ident = s.id + suffix
+                paths[f"id_{ident}"] = self.tex_v2_dir / f"id_{ident}.png"
+        for variant_name in ("normal", "deviation"):
+            vals = eval_data[variant_name]
+            for s in STATIONS:
+                for suffix, kind in (("G", "gas"), ("H", "humidity"), ("C", "carbon_dioxide")):
+                    ident = s.id + suffix
+                    if ident not in vals:
+                        continue
+                    v = float(vals[ident])
+                    if kind == "gas":
+                        slug = f"oled_gas_{v:04.1f}".replace(".", "p")
+                    elif kind == "humidity":
+                        slug = f"oled_hum_{v:04.1f}".replace(".", "p")
+                    else:
+                        slug = f"oled_co2_{int(round(v)):04d}"
+                    p = self.tex_v2_dir / f"{slug}.png"
+                    paths[f"reading_{variant_name}_{ident}"] = p
+        if not all(p.is_file() for p in paths.values()):
+            return generate_station_v2_textures(self.tex_v2_dir, STATIONS, eval_data)
+        return paths
 
     def indications(self, option):
         values = evaluation()[option]
@@ -333,19 +470,17 @@ class Scene:
                 ident = s.id + suffix
                 if ident not in values:
                     continue
-                key = f"Stations/{s.id}/{ident}"
+                inst_path = f"/World/Stations/{s.id}/{ident}"
                 value = values[ident]
                 if kind == "temperature":
-                    angle = math.radians(225 - 270*value/120)
-                    dx, dz = math.cos(angle), math.sin(angle)
-                    self.quads(key + "/Needle", [[(-.006, dz*.007, dx*.007),
-                                                  (-.006, -dz*.007, -dx*.007),
-                                                  (-.006, -dx*.101, dz*.101)]], "red")
+                    author_temperature_needle(self, inst_path, float(value))
                 else:
-                    text = f"{value:02}" if kind == "gas" else str(value)
-                    self.label(key + "/Reading", (-.007, 0, .020), text, .075,
-                               "red" if kind == "gas" and option == "deviation" else "digits")
-        show_indications(self, values)
+                    tex_p = self._v2_tex[f"reading_{option}_{ident}"]
+                    mat = self.texture_material(
+                        tex_p.stem, tex_p, emissive=True, emissive_scale=0.55, roughness=0.38, metallic=0.0
+                    )
+                    author_digital_screen(self, inst_path, kind, mat)
+        show_indications(self, values, variant_name=option)
 
     @staticmethod
     def fixture_positions():
@@ -368,15 +503,15 @@ class Scene:
                 self.box(key + "/CrossMember", (-.39, 0, 1.48), (.075, 1.44, .05), "steel")
                 for i, side in enumerate((-.52, .52)):
                     self.box(f"{key}/Clamp{i}", (-.39, side, 1.445), (.09, .07, .075), "steel")
-                    self.cylinder(f"{key}/Bolt{i}", (-.39, side, 1.516), "Z", .019, .014, "dark")
+                    self.cylinder(f"{key}/Bolt{i}", (-.39, side, 1.516), "Z", .019, .014, "dark", segments=16)
                 lamp = UsdGeom.Xform.Define(self.stage, "/World/" + key + "/Lamp")
                 lamp_transform = UsdGeom.XformCommonAPI(lamp)
                 lamp_transform.SetTranslate((-.39, 0, 1.41))
                 lamp_transform.SetRotate((0, -24, 0))
                 self.box(key + "/Lamp/Housing", (0, 0, 0), (.22, 1.39, .078), "steel")
                 self.box(key + "/Lamp/Diffuser", (0, 0, -.043), (.166, 1.29, .019), "diffuser")
-                self.cylinder(key + "/SupplyCable", (.225, .69, 1.17), "Z", .012, .62, "rubber")
-                self.cylinder(key + "/ArmCable", (-.09, .69, 1.526), "X", .012, .63, "rubber")
+                self.cylinder(key + "/SupplyCable", (.225, .69, 1.17), "Z", .012, .62, "rubber", segments=20)
+                self.cylinder(key + "/ArmCable", (-.09, .69, 1.526), "X", .012, .63, "rubber", segments=20)
         self.variant("lighting", ("normal", "challenging"), self.lighting)
 
     def lighting(self, option):
@@ -419,12 +554,90 @@ class Scene:
         self.camera("Bypass", (8.0, -4.50, .46), (-3.0, -3.55, .94), 17)
 
 
+def enrich_profile(data: dict) -> dict:
+    """Enrich site.json with Contract 1 AprilTag IDs/geometry, panel UV specs, and humanoid metadata.
+
+    Preserves all existing Factory V2 fields and keeps `factory_v2_layout.py` untouched.
+    Never writes any simulated ground-truth values into `site.json`.
+    """
+    station_by_id = {s.id: s for s in STATIONS}
+    for st in data["stations"]:
+        sid = st["id"]
+        s_obj = station_by_id[sid]
+        tag_id = STATION_TAG_IDS[sid]
+        st["tag_id"] = tag_id
+        st["zone_ru"] = ZONE_META[st["zone"]]["ru"]
+        st["apriltag"] = {
+            "dictionary": "DICT_APRILTAG_36h11",
+            "tag_id": tag_id,
+            "prim": f"/World/Stations/{sid}/AprilTag",
+            "panel_center_uv_m": [APRILTAG_CENTER_UV_M[0], APRILTAG_CENTER_UV_M[1]],
+            "inner_size_m": APRILTAG_INNER_SIZE_M,
+            "quiet_zone_size_m": APRILTAG_QUIET_SIZE_M,
+            "corners_uv_m": [[u, v] for u, v in APRILTAG_CORNERS_UV_M],
+            "world_center_m": [*s_obj.world(-0.006, 0.0), round(FACE_Z + APRILTAG_CENTER_UV_M[1], 4)],
+            "canonical_rectified_px": [CANONICAL_PANEL_W_PX, CANONICAL_PANEL_H_PX],
+            "px_per_m": PX_PER_M,
+        }
+
+    nominal_sides = {suffix: side for suffix, _, _, _, side in INSTRUMENT_TYPES}
+    screen_specs = {
+        "carbon_dioxide": (0.030, [0.260, 0.130]),
+        "humidity": (0.035, [0.250, 0.130]),
+        "gas": (0.040, [0.260, 0.135]),
+    }
+    for inst in data["instruments"]:
+        if not inst.get("required"):
+            continue
+        sid = inst["station_id"]
+        suffix = inst["id"][-1]
+        s_obj = station_by_id[sid]
+        u_m = round(-s_obj.instrument_side(suffix, nominal_sides[suffix]), 4)
+        inst["panel_uv_m"] = [u_m, 0.0]
+        if inst["kind"] == "temperature":
+            inst["display_kind"] = "analog"
+            inst["dial_radius_m"] = 0.145
+            inst["outer_radius_m"] = 0.176
+            inst["scale"] = {
+                "min": 0,
+                "max": 120,
+                "start_angle_deg": 225.0,
+                "sweep_deg": 270.0,
+                "direction": "clockwise",
+            }
+        else:
+            z_off, scr_wh = screen_specs[inst["kind"]]
+            inst["display_kind"] = "digital"
+            inst["screen_center_uv_m"] = [u_m, z_off]
+            inst["screen_size_m"] = scr_wh
+
+    data["apriltag_panel_standard"] = {
+        "dictionary": "DICT_APRILTAG_36h11",
+        "canonical_rectified_px": [CANONICAL_PANEL_W_PX, CANONICAL_PANEL_H_PX],
+        "px_per_m": PX_PER_M,
+        "panel_center_uv_m": [APRILTAG_CENTER_UV_M[0], APRILTAG_CENTER_UV_M[1]],
+        "inner_size_m": APRILTAG_INNER_SIZE_M,
+        "quiet_zone_size_m": APRILTAG_QUIET_SIZE_M,
+        "corners_uv_m": [[u, v] for u, v in APRILTAG_CORNERS_UV_M],
+    }
+    data["humanoid_actor"] = {
+        "prim": WORKER_PRIM_PATH,
+        "height_m": WORKER_HEIGHT_M,
+        "lidar_collider_z_m": [LIDAR_COLLIDER_Z_MIN, LIDAR_COLLIDER_Z_MAX],
+        "parked_xy_m": list(PARKED_XY),
+        "crossing_x_m": CROSSING_X,
+        "crossing_y_range_m": [CROSSING_Y_END, CROSSING_Y_START],
+        "active": False,
+    }
+    return data
+
+
 def json_text(value):
     return json.dumps(value, indent=2, ensure_ascii=False) + "\n"
 
 
-def build_files(blockout, review_baseline=False):
-    scene = Scene()
+def build_files(blockout, review_baseline=False, *, write_textures=True):
+    scene = Scene(write_textures=write_textures)
     architecture(scene)
     scene.layout_markings()
     scene.stations(not blockout)
@@ -433,22 +646,31 @@ def build_files(blockout, review_baseline=False):
             fit(scene)
         if not review_baseline:
             third_party(scene, ROOT)
+            add_humanoid_worker(scene.stage, active=False)
     scene.lights(not (blockout or review_baseline))
     scene.review()
     name = ("factory_v2_blockout" if blockout else
             "factory_v2_review_before" if review_baseline else "factory_v2")
     layer = Sdf.Layer.CreateAnonymous("factory.usda")
     layer.TransferContent(scene.stage.GetRootLayer())
-    # Resolve assets during authoring and save checkout-relative references for runtime.
-    prefix = ROOT.as_posix() + "/assets/"
-    UsdUtils.ModifyAssetPaths(layer, lambda path: "../assets/" + path[len(prefix):]
-                              if path.startswith(prefix) else path)
+    # Save checkout-relative references for assets/ and scenes/textures/ so stage is portable
+    assets_prefix = ROOT.as_posix() + "/assets/"
+    scenes_tex_prefix = ROOT.as_posix() + "/scenes/textures/"
+
+    def rewrite_path(path: str) -> str:
+        if path.startswith(assets_prefix):
+            return "../assets/" + path[len(assets_prefix):]
+        if path.startswith(scenes_tex_prefix):
+            return "./textures/" + path[len(scenes_tex_prefix):]
+        return path
+
+    UsdUtils.ModifyAssetPaths(layer, rewrite_path)
     files = {
         Path(f"scenes/{name}.usda"): layer.ExportToString().rstrip() + "\n",
         Path(f"scenes/{name}_meta.json"): json_text({"robot_spawn": SPAWN}),
     }
     if not (blockout or review_baseline):
-        files[Path("sites/factory_v2/site.json")] = json_text(profile())
+        files[Path("sites/factory_v2/site.json")] = json_text(enrich_profile(profile()))
         files[Path("sites/factory_v2/evaluation.json")] = json_text(evaluation())
     return files
 
@@ -461,7 +683,7 @@ def main():
     sizing.add_argument("--review-baseline", action="store_true", help="export before task lighting")
     parser.add_argument("--output-dir", type=Path, default=ROOT)
     args = parser.parse_args()
-    for relative, content in build_files(args.blockout, args.review_baseline).items():
+    for relative, content in build_files(args.blockout, args.review_baseline, write_textures=not args.check).items():
         path = args.output_dir / relative
         if args.check:
             if not path.exists() or path.read_text(encoding="utf-8") != content:
