@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BatteryWarning,
+  Box,
   Compass,
   DatabaseZap,
   EyeOff,
@@ -19,8 +20,9 @@ import {
   Ban,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { SimModeSeedControl } from './SimModeSeedControl';
 import { useApp } from '../context/AppContext';
-import type { DemoScenario } from '../types/api';
+import type { DemoScenario, IsaacSyncResponse, IsaacWorkerResponse } from '../types/api';
 
 function getScenarioStyle(id: string): {
   icon: React.ComponentType<{ className?: string }>;
@@ -86,14 +88,29 @@ export const DemoDrawer: React.FC = () => {
     demoDrawerOpen,
     setDemoDrawerOpen,
     demoScenarios,
+    systemStatus,
+    simMode,
+    parsedSeed,
     setActiveView,
     pushToast,
     refreshStatus,
     refreshMissions,
+    refreshStations,
+    startQuickInspection,
   } = useApp();
 
   const [runningId, setRunningId] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [launchingCustom, setLaunchingCustom] = useState(false);
+  const [syncingSensors, setSyncingSensors] = useState(false);
+  const [togglingWorker, setTogglingWorker] = useState(false);
+  const [lastSyncFeedback, setLastSyncFeedback] = useState<IsaacSyncResponse | null>(null);
+  const [lastWorkerFeedback, setLastWorkerFeedback] = useState<IsaacWorkerResponse | null>(null);
+
+  useEffect(() => {
+    if (!demoDrawerOpen) return;
+    void refreshStatus();
+  }, [demoDrawerOpen, refreshStatus]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, DemoScenario[]>();
@@ -115,10 +132,92 @@ export const DemoDrawer: React.FC = () => {
 
   if (!demoDrawerOpen) return null;
 
+  const workerState = systemStatus.isaac_sim.worker;
+  const workerRunning = lastWorkerFeedback?.running ?? workerState?.running ?? false;
+  const isaacLive =
+    systemStatus.isaac_sim.connected ||
+    lastSyncFeedback?.isaac_synced ||
+    lastWorkerFeedback?.isaac_synced ||
+    false;
+  const displayedSync = lastSyncFeedback ?? systemStatus.isaac_sim.last_sync ?? null;
+
+  const handleLaunchCustomPatrol = async () => {
+    setLaunchingCustom(true);
+    try {
+      await startQuickInspection();
+      setDemoDrawerOpen(false);
+    } finally {
+      setLaunchingCustom(false);
+    }
+  };
+
+  const handleSyncSensors = async () => {
+    setSyncingSensors(true);
+    try {
+      const res = await api.syncIsaacInstruments({
+        sim_mode: simMode,
+        seed: parsedSeed,
+      });
+      setLastSyncFeedback(res);
+      pushToast({
+        type: res.isaac_synced ? 'success' : 'info',
+        title: res.isaac_synced
+          ? `3D-датчики Isaac Sim обновлены (Seed ${res.seed})`
+          : `Показания обновлены в Mock-стенде (Seed ${res.seed})`,
+        detail: `Приборов: ${res.updated_count} • Аномалий: ${res.anomalies.length}`,
+      });
+      void refreshStatus();
+      void refreshStations();
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        title: 'Ошибка обновления показаний датчиков',
+        detail: err instanceof Error ? err.message : 'Нет ответа от сервера',
+      });
+    } finally {
+      setSyncingSensors(false);
+    }
+  };
+
+  const handleToggleWorker = async () => {
+    setTogglingWorker(true);
+    const nextAction: 'start' | 'stop' = workerRunning ? 'stop' : 'start';
+    try {
+      const res = await api.controlIsaacWorker({
+        action: nextAction,
+        loop: true,
+        hold_s: 10.5,
+        park: true,
+      });
+      setLastWorkerFeedback(res);
+      pushToast({
+        type: res.running ? 'success' : 'info',
+        title: res.running
+          ? res.isaac_synced
+            ? 'Рабочий запущен в 3D-сцене Isaac Sim'
+            : 'Патруль рабочего активирован (Mock-стенд)'
+          : res.isaac_synced
+            ? 'Рабочий остановлен и припаркован в 3D'
+            : 'Патруль рабочего остановлен (Mock-стенд)',
+        detail: res.detail,
+      });
+      void refreshStatus();
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        title: 'Ошибка управления рабочим в 3D',
+        detail: err instanceof Error ? err.message : 'Нет ответа от сервера',
+      });
+    } finally {
+      setTogglingWorker(false);
+    }
+  };
+
   const handleTrigger = async (sc: DemoScenario) => {
     setRunningId(sc.id);
     try {
-      await api.triggerDemoScenario(sc.id);
+      const params = parsedSeed !== null ? { seed: parsedSeed } : undefined;
+      await api.triggerDemoScenario(sc.id, params);
       const style = getScenarioStyle(sc.id);
       pushToast({
         type: 'success',
@@ -144,6 +243,7 @@ export const DemoDrawer: React.FC = () => {
     setResetting(true);
     try {
       await api.resetDemoFaults();
+      setLastWorkerFeedback(null);
       pushToast({
         type: 'info',
         title: 'Все активные неисправности сброшены',
@@ -168,7 +268,7 @@ export const DemoDrawer: React.FC = () => {
         onClick={() => setDemoDrawerOpen(false)}
       />
 
-      <div className="relative w-full max-w-[490px] h-full bg-[#0C1324] border-l border-slate-700/80 shadow-2xl flex flex-col">
+      <div className="relative w-full max-w-[520px] h-full bg-[#0C1324] border-l border-slate-700/80 shadow-2xl flex flex-col">
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-800 flex items-start justify-between gap-3 bg-gradient-to-r from-cyan-500/10 via-transparent to-transparent">
           <div>
@@ -179,7 +279,7 @@ export const DemoDrawer: React.FC = () => {
               </h2>
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              Запуск штатного обхода и всех 10 нештатных сценариев ТЗ §12 без командной строки.
+              Живой цех, управление 3D-сценой Isaac Sim и все 10 нештатных сценариев ТЗ §12 без CLI.
             </p>
           </div>
           <button
@@ -212,8 +312,135 @@ export const DemoDrawer: React.FC = () => {
           </button>
         </div>
 
-        {/* Scenario groups */}
+        {/* Scrollable body */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+          {/* Mode + Seed selector before start */}
+          <SimModeSeedControl
+            compact
+            onLaunch={handleLaunchCustomPatrol}
+            launchBusy={launchingCustom}
+          />
+
+          {/* Live 3D Isaac Sim Scene Controls */}
+          <section className="rounded-xl bg-gradient-to-b from-[#101B33] to-[#0D1629] border border-cyan-500/35 p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <Box className="w-4 h-4 text-cyan-400 shrink-0" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-200">
+                  Управление 3D-сценой Isaac Sim
+                </h3>
+              </div>
+
+              <span
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${
+                  isaacLive
+                    ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-200'
+                    : 'bg-slate-800/90 border-slate-700 text-slate-300'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isaacLive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                  }`}
+                />
+                <span>
+                  {isaacLive
+                    ? `Isaac Sim ${systemStatus.isaac_sim.port} • Онлайн`
+                    : `Mock-стенд (${systemStatus.isaac_sim.port} офлайн)`}
+                </span>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2">
+              <button
+                type="button"
+                disabled={syncingSensors}
+                onClick={handleSyncSensors}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-cyan-600/20 hover:bg-cyan-600/30 disabled:opacity-50 text-cyan-100 text-xs font-semibold border border-cyan-400/45 transition-all"
+              >
+                {syncingSensors && <Loader2 className="w-4 h-4 animate-spin text-cyan-300" />}
+                <span>🎲 Обновить показания датчиков (рандом + аномалии)</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={togglingWorker}
+                onClick={handleToggleWorker}
+                className={`w-full inline-flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl disabled:opacity-50 text-xs font-semibold border transition-all ${
+                  workerRunning
+                    ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/50 text-amber-100'
+                    : 'bg-slate-800/85 hover:bg-slate-700/85 border-slate-700 text-slate-100'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  {togglingWorker && <Loader2 className="w-4 h-4 animate-spin text-cyan-300" />}
+                  <span>
+                    {workerRunning
+                      ? '🚶 Остановить ходьбу рабочего в 3D'
+                      : '🚶 Запустить ходьбу рабочего в 3D'}
+                  </span>
+                </span>
+
+                <span
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                    workerRunning
+                      ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/35'
+                      : 'bg-slate-900 text-slate-400 border border-slate-700'
+                  }`}
+                >
+                  {workerRunning ? 'Идёт' : 'Стоп'}
+                </span>
+              </button>
+            </div>
+
+            {/* Live sync feedback summary */}
+            {displayedSync && (
+              <div className="rounded-lg bg-[#080F1E] border border-slate-800/90 px-3 py-2 space-y-1.5 text-[11px]">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-slate-300 font-medium">
+                    Seed: <strong className="font-mono-num text-cyan-300">{displayedSync.seed}</strong>
+                    {' · '}
+                    Приборов: <strong className="font-mono-num text-slate-100">{displayedSync.updated_count}</strong>
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-mono-num font-semibold ${
+                      displayedSync.anomalies.length > 0
+                        ? 'bg-red-500/15 text-red-200 border border-red-500/35'
+                        : 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/35'
+                    }`}
+                  >
+                    Аномалий: {displayedSync.anomalies.length}
+                  </span>
+                </div>
+
+                {displayedSync.anomalies.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {displayedSync.anomalies.slice(0, 6).map((an) => (
+                      <span
+                        key={an.instrument_id}
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono-num text-[10px] border ${
+                          an.status === 'alarm'
+                            ? 'bg-red-500/15 border-red-500/40 text-red-200'
+                            : 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+                        }`}
+                      >
+                        <strong>{an.instrument_id}</strong>
+                        <span>
+                          {an.value} {an.unit}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="text-[10px] text-slate-400 leading-snug">
+                  {displayedSync.detail}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Scenario groups */}
           {grouped.map(([category, items]) => (
             <section key={category} className="space-y-2.5">
               <div className="flex items-center gap-2">

@@ -52,7 +52,7 @@ PLATE_LEFT_UV_M = (-0.450, -0.345)
 PLATE_RIGHT_UV_M = (+0.450, -0.345)
 PLATE_SIZE_M = (0.520, 0.120)
 
-VALID_MODES = ("normal", "warning", "alarm", "mixed", "drift")
+VALID_MODES = ("normal", "warning", "alarm", "mixed", "drift", "realistic")
 VALID_DEFECTS = ("glare", "occluded", "display_defect", "missing", "blur")
 
 # Default threshold bands from Contract 1 §4
@@ -157,6 +157,35 @@ INSTRUMENT_META: dict[str, dict[str, Any]] = {
     "G": {"type": "gas", "unit": "% LEL", "display_kind": "digital", "title": "CH4 GAS"},
     "H": {"type": "humidity", "unit": "% RH", "display_kind": "digital", "title": "HUMIDITY"},
     "C": {"type": "carbon_dioxide", "unit": "ppm", "display_kind": "digital", "title": "CO2 NDIR"},
+}
+
+# Realistic live operating bands per industrial zone (strictly inside nominal thresholds
+# with safety margin for CV analog tolerance before injected anomalies are applied).
+REALISTIC_ZONE_RANGES: dict[str, dict[str, tuple[float, float]]] = {
+    "receiving": {
+        "T": (20.5, 38.0),
+        "G": (0.6, 3.8),
+        "H": (46.0, 61.5),
+        "C": (430.0, 650.0),
+    },
+    "electrical": {
+        "T": (34.0, 56.0),
+        "G": (0.8, 4.2),
+        "H": (34.0, 49.5),
+        "C": (500.0, 760.0),
+    },
+    "water": {
+        "T": (46.0, 62.0),
+        "G": (2.2, 7.6),
+        "H": (42.0, 61.0),
+        "C": (580.0, 860.0),
+    },
+    "air": {
+        "T": (22.0, 58.0),
+        "G": (1.2, 8.4),
+        "H": (36.5, 55.0),
+        "C": (470.0, 820.0),
+    },
 }
 
 
@@ -1172,10 +1201,72 @@ class InstrumentSimulator:
         if len(instrument_id) != 4 or instrument_id[:3] not in STATION_BY_ID or instrument_id[3] not in INSTRUMENT_META:
             raise ValueError(f"Unknown instrument_id: {instrument_id!r}")
 
-    def _regenerate_values(self) -> None:
+    def _compute_values(self, run_index: int) -> dict[str, float]:
         """Compute deterministic instrument readings according to (seed, mode, run_index)."""
+        run_idx = int(run_index)
         values: dict[str, float] = {}
-        mixed_rng = _det_rng(self.seed, "mixed_plan", self.run_index)
+
+        if self.mode == "realistic":
+            zone_shifts: dict[str, tuple[float, float, float, float]] = {}
+            for zone_code in ZONE_META:
+                z_rng = _det_rng(self.seed, "realistic_zone", zone_code, run_idx)
+                zone_shifts[zone_code] = (
+                    float(z_rng.uniform(-4.5, 4.5)),
+                    float(z_rng.uniform(-0.9, 1.4)),
+                    float(z_rng.uniform(-4.0, 4.0)),
+                    float(z_rng.uniform(-65.0, 85.0)),
+                )
+
+            for spec in STATION_SPECS:
+                base_t, base_g, base_h, base_c = spec.baseline
+                zt, zg, zh, zc = zone_shifts.get(spec.zone, (0.0, 0.0, 0.0, 0.0))
+                z_ranges = REALISTIC_ZONE_RANGES.get(spec.zone, REALISTIC_ZONE_RANGES["receiving"])
+                rng = _det_rng(self.seed, "realistic_station", spec.station_id, run_idx)
+
+                t = float(np.clip(base_t + zt + float(rng.uniform(-5.5, 5.5)), *z_ranges["T"]))
+                g = float(np.clip(base_g + zg + float(rng.uniform(-1.2, 2.0)), *z_ranges["G"]))
+                h = float(np.clip(base_h + zh + float(rng.uniform(-5.5, 5.5)), *z_ranges["H"]))
+                c = float(np.clip(base_c + zc + float(rng.uniform(-80.0, 95.0)), *z_ranges["C"]))
+
+                values[spec.station_id + "T"] = round(t, 1)
+                values[spec.station_id + "G"] = round(g, 1)
+                values[spec.station_id + "H"] = round(h, 1)
+                values[spec.station_id + "C"] = float(int(round(c)))
+
+            # Deterministically pick 2..4 instruments on DIFFERENT stations (1..2 alarms + 1..2 warnings)
+            plan_rng = _det_rng(self.seed, "realistic_anomalies", run_idx)
+            n_alarms = int(plan_rng.integers(1, 3))    # 1 or 2
+            n_warnings = int(plan_rng.integers(1, 3))  # 1 or 2
+            chosen_indices = plan_rng.choice(len(STATION_SPECS), size=n_alarms + n_warnings, replace=False)
+            alarm_stations = [STATION_SPECS[int(i)].station_id for i in chosen_indices[:n_alarms]]
+            warn_stations = [STATION_SPECS[int(i)].station_id for i in chosen_indices[n_alarms:]]
+
+            alarm_suffixes = list(plan_rng.choice(["T", "G", "C"], size=n_alarms, replace=False))
+            warn_suffixes = list(plan_rng.choice(["T", "G", "H", "C"], size=n_warnings, replace=False))
+
+            for sid, suf in zip(alarm_stations, alarm_suffixes):
+                if suf == "T":
+                    values[sid + "T"] = round(float(plan_rng.uniform(86.0, 108.0)), 1)
+                elif suf == "G":
+                    values[sid + "G"] = round(float(plan_rng.uniform(22.0, 38.0)), 1)
+                else:  # C
+                    values[sid + "C"] = float(int(round(plan_rng.uniform(1650.0, 2600.0))))
+
+            for sid, suf in zip(warn_stations, warn_suffixes):
+                if suf == "T":
+                    values[sid + "T"] = round(float(plan_rng.uniform(68.0, 78.0)), 1)
+                elif suf == "G":
+                    values[sid + "G"] = round(float(plan_rng.uniform(12.0, 18.0)), 1)
+                elif suf == "H":
+                    if float(plan_rng.random()) < 0.45:
+                        values[sid + "H"] = round(float(plan_rng.uniform(21.5, 25.5)), 1)
+                    else:
+                        values[sid + "H"] = round(float(plan_rng.uniform(68.5, 73.5)), 1)
+                else:  # C
+                    values[sid + "C"] = float(int(round(plan_rng.uniform(1120.0, 1420.0))))
+            return values
+
+        mixed_rng = _det_rng(self.seed, "mixed_plan", run_idx)
         # In mixed mode, choose 3 warning stations and 3 alarm stations deterministically
         station_indices = np.arange(len(STATION_SPECS))
         mixed_rng.shuffle(station_indices)
@@ -1184,7 +1275,7 @@ class InstrumentSimulator:
 
         for spec in STATION_SPECS:
             base_t, base_g, base_h, base_c = spec.baseline
-            rng = _det_rng(self.seed, spec.station_id, self.run_index, self.mode)
+            rng = _det_rng(self.seed, spec.station_id, run_idx, self.mode)
 
             # Small deterministic per-run jitter around station baseline
             jt = float(rng.uniform(-3.0, 3.0))
@@ -1208,7 +1299,7 @@ class InstrumentSimulator:
                 h = float(rng.uniform(78.5, 95.5))
                 c = float(rng.uniform(1680.0, 4200.0))
             elif self.mode == "drift":
-                k = max(0, self.run_index)
+                k = max(0, run_idx)
                 t = float(np.clip(base_t + jt * 0.4 + k * 4.2, 16.0, 118.0))
                 g = float(np.clip(base_g + jg * 0.3 + k * 2.4, 0.3, 49.0))
                 h = float(np.clip(base_h + jh * 0.4 + k * 2.8, 22.0, 98.5))
@@ -1243,7 +1334,45 @@ class InstrumentSimulator:
             values[spec.station_id + "G"] = round(g, 1)
             values[spec.station_id + "H"] = round(h, 1)
             values[spec.station_id + "C"] = float(int(round(c)))
-        self._values = values
+        return values
+
+    def _regenerate_values(self) -> None:
+        """Compute deterministic instrument readings according to (seed, mode, run_index)."""
+        self._values = self._compute_values(self.run_index)
+
+    def get_readings_map(self, run_index: int | None = None) -> dict[str, float]:
+        """Return all 64 instrument readings `{inst_id: value}` for current or given run_index."""
+        if run_index is None or int(run_index) == self.run_index:
+            base = dict(self._values)
+        else:
+            base = self._compute_values(int(run_index))
+        for inst_id, val in self._overrides.items():
+            base[inst_id] = val
+        return base
+
+    def get_anomalies(self, run_index: int | None = None) -> list[dict[str, Any]]:
+        """Return list of warning/alarm instruments with station, instrument_id, value, unit, status."""
+        readings = self.get_readings_map(run_index=run_index)
+        anomalies: list[dict[str, Any]] = []
+        for spec in STATION_SPECS:
+            for suffix in ("T", "G", "H", "C"):
+                inst_id = f"{spec.station_id}{suffix}"
+                meta = INSTRUMENT_META[suffix]
+                val = float(readings[inst_id])
+                status = classify_threshold(meta["type"], val)
+                if status in ("warning", "alarm"):
+                    anomalies.append({
+                        "station": spec.station_id,
+                        "station_id": spec.station_id,
+                        "zone": spec.zone,
+                        "instrument_id": inst_id,
+                        "instrument_type": meta["type"],
+                        "value": val,
+                        "unit": meta["unit"],
+                        "status": status,
+                    })
+        anomalies.sort(key=lambda item: (0 if item["status"] == "alarm" else 1, item["instrument_id"]))
+        return anomalies
 
     def _effective_value(self, instrument_id: str) -> float:
         if instrument_id in self._overrides:

@@ -243,6 +243,58 @@ class TestAll10FaultScenarios(unittest.TestCase):
             tp2 = mm.teleop(0.4, 0.0, 0.0, 0.2, actor="operator")
             self.assertTrue(tp2["ok"])
 
+    def test_11_full_normal_explicit_normal_and_realistic_mode_mission_anomalies(self) -> None:
+        """Verify full_normal stays completed_success while realistic mode detects anomalies & persists seed."""
+        from mission.demo_scenarios import get_demo_scenario
+
+        sc_normal = get_demo_scenario("full_normal")
+        self.assertIsNotNone(sc_normal)
+        self.assertEqual(sc_normal["sim_mode"], "normal")
+
+        with _stack() as (db, _, _, mm):
+            # 1. full_normal demo scenario explicitly uses sim_mode='normal' -> completed_success
+            res = mm.trigger_demo_scenario("full_normal")
+            mid_norm = res["mission"]["id"]
+            self.assertEqual(res["mission"]["sim_mode"], "normal")
+            self.assertTrue(mm.wait_for_idle(timeout_s=25.0))
+            final_norm = db.get_mission(mid_norm)
+            self.assertEqual(final_norm["status"], MissionState.COMPLETED_SUCCESS.value)
+            self.assertEqual(len(final_norm["completed_stations"]), 16)
+            self.assertEqual(final_norm["summary"].get("sim_mode"), "normal")
+
+            # 2. Auto-random seed when seed=None produces fresh seeds on each creation
+            m_auto_1 = mm.create_mission(sim_mode="realistic", seed=None, auto_start=False)
+            m_auto_2 = mm.create_mission(sim_mode="realistic", seed=None, auto_start=False)
+            self.assertEqual(m_auto_1["sim_mode"], "realistic")
+            self.assertIsInstance(m_auto_1["seed"], int)
+            self.assertIsInstance(m_auto_2["seed"], int)
+            self.assertNotEqual(m_auto_1["seed"], m_auto_2["seed"])
+
+            # 3. Full patrol in 'realistic' mode with explicit seed detects injected anomalies via CV
+            m_real = mm.create_mission(sim_mode="realistic", seed=54321, auto_start=True)
+            mid_real = m_real["id"]
+            self.assertEqual(m_real["sim_mode"], "realistic")
+            self.assertEqual(m_real["seed"], 54321)
+            self.assertTrue(mm.wait_for_idle(timeout_s=25.0))
+
+            final_real = db.get_mission(mid_real)
+            self.assertEqual(final_real["status"], MissionState.COMPLETED_WITH_WARNINGS.value)
+            self.assertEqual(final_real["seed"], 54321)
+            self.assertEqual(final_real["summary"].get("sim_mode"), "realistic")
+            self.assertEqual(len(final_real["completed_stations"]), 16)
+
+            meas = db.get_mission_measurements(mid_real)
+            self.assertEqual(len(meas), 64)
+            alarms = [m for m in meas if m["threshold_status"] == "alarm"]
+            warns = [m for m in meas if m["threshold_status"] == "warning"]
+            self.assertGreaterEqual(len(alarms), 1)
+            self.assertGreaterEqual(len(warns), 1)
+            anomaly_stations = {m["station_id"] for m in alarms + warns}
+            self.assertEqual(len(anomaly_stations), len(alarms) + len(warns))
+            ev_codes = {e["code"] for e in db.get_mission_events(mid_real)}
+            self.assertIn("THRESHOLD_ALARM", ev_codes)
+            self.assertIn("THRESHOLD_WARNING", ev_codes)
+
 
 if __name__ == "__main__":
     unittest.main()

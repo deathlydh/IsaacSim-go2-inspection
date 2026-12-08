@@ -9,6 +9,8 @@ export type NavView =
   | 'settings';
 
 export type AdapterMode = 'mock' | 'isaac' | 'real_go2_edu';
+export type SimMode = 'realistic' | 'normal' | 'warning' | 'alarm' | 'mixed' | 'drift';
+export type UiSimMode = 'realistic' | 'normal';
 
 export type MissionState =
   | 'created'
@@ -42,6 +44,78 @@ export interface UserInfo {
   created_at?: string;
 }
 
+export interface IsaacAnomalyItem {
+  station: string;
+  station_id: string;
+  zone?: string;
+  instrument_id: string;
+  instrument_type: string;
+  value: number;
+  unit: string;
+  status: 'warning' | 'alarm' | string;
+}
+
+export interface IsaacWorkerState {
+  running: boolean;
+  loop: boolean;
+  hold_s: number;
+  isaac_synced: boolean;
+  mode: 'isaac' | 'mock' | string;
+  phase?: string | null;
+  clip?: string | null;
+  position?: number[] | null;
+  updated_at?: string | null;
+}
+
+export interface IsaacSyncSnapshot {
+  ts?: string;
+  sim_mode: SimMode | string;
+  seed: number;
+  run_index: number;
+  isaac_synced: boolean;
+  mode: 'isaac' | 'mock' | string;
+  updated_count: number;
+  anomalies_count: number;
+  anomalies: IsaacAnomalyItem[];
+  detail: string;
+}
+
+export interface IsaacSyncResponse {
+  ok: boolean;
+  isaac_synced: boolean;
+  mode: 'isaac' | 'mock' | string;
+  sim_mode: SimMode | string;
+  seed: number;
+  run_index: number;
+  updated_count: number;
+  anomalies: IsaacAnomalyItem[];
+  detail: string;
+}
+
+export interface IsaacWorkerResponse {
+  ok: boolean;
+  action: 'start' | 'stop';
+  running: boolean;
+  isaac_synced: boolean;
+  mode: 'isaac' | 'mock' | string;
+  loop: boolean;
+  hold_s: number;
+  phase?: string | null;
+  clip?: string | null;
+  position?: number[] | null;
+  detail: string;
+}
+
+export interface IsaacLiveStatus {
+  connected: boolean;
+  host: string;
+  port: number;
+  scene: string;
+  active_mode: AdapterMode;
+  worker: IsaacWorkerState;
+  last_sync: IsaacSyncSnapshot | null;
+}
+
 export interface SystemStatus {
   backend: { ok: boolean; version: string };
   cv: { ok: boolean; engine: string; avg_ms: number };
@@ -51,6 +125,8 @@ export interface SystemStatus {
     port: number;
     scene: string;
     message?: string;
+    worker?: IsaacWorkerState;
+    last_sync?: IsaacSyncSnapshot | null;
   };
   ros2_nav2: {
     wsl_available: boolean;
@@ -202,6 +278,8 @@ export interface LastStationAnalysis {
 export interface TelemetryFrame {
   ts: string;
   mission_id: number | null;
+  mission_seed?: number | null;
+  mission_sim_mode?: SimMode | null;
   mission_state: MissionState | 'idle';
   mission_state_ru: string;
   progress: {
@@ -275,6 +353,7 @@ export interface MissionSummary {
   status_ru?: string;
   adapter_mode?: AdapterMode;
   scenario_name?: string | null;
+  sim_mode?: SimMode | null;
   seed?: number | null;
   started_by?: string;
   created_at: string;

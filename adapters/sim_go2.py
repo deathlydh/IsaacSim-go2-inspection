@@ -348,6 +348,121 @@ class TcpKitClient:
             self.last_error = f"Failed to decode Kit camera frame: {exc}"
             return None
 
+    @staticmethod
+    def build_apply_readings_snippet(
+        readings_map: dict[str, float],
+        defects: dict[str, str] | None = None,
+        repo_root: str | Path | None = None,
+    ) -> str:
+        """Build Python snippet invoking `tools.isaac.live_scene_controller.apply_readings_live`."""
+        root_str = str(Path(repo_root).resolve() if repo_root is not None else ROOT)
+        clean_readings = {str(k): float(v) for k, v in readings_map.items()}
+        clean_defects = {str(k): str(v) for k, v in defects.items()} if defects else None
+        return (
+            "import json, sys\n"
+            f"repo_root = {root_str!r}\n"
+            "if repo_root not in sys.path: sys.path.insert(0, repo_root)\n"
+            "from tools.isaac.live_scene_controller import apply_readings_live\n"
+            f"readings_map = {json.dumps(clean_readings, ensure_ascii=False)}\n"
+            f"defects = {json.dumps(clean_defects, ensure_ascii=False) if clean_defects is not None else 'None'}\n"
+            "print(json.dumps(apply_readings_live(readings_map, defects=defects), ensure_ascii=False))\n"
+        )
+
+    def apply_readings_live(
+        self,
+        readings_map: dict[str, float],
+        defects: dict[str, str] | None = None,
+        *,
+        repo_root: str | Path | None = None,
+        timeout_s: float | None = None,
+    ) -> dict[str, Any]:
+        """Push live instrument readings & optional defects to Isaac Sim 3D scene via Kit python_server."""
+        code = self.build_apply_readings_snippet(readings_map, defects=defects, repo_root=repo_root)
+        eff_timeout = max(self.timeout_s, 8.0) if timeout_s is None else float(timeout_s)
+        resp = self.execute_python(code, timeout_s=eff_timeout)
+        if resp.get("status") != "ok":
+            return {
+                "ok": False,
+                "isaac_synced": False,
+                "result": None,
+                "error": str(resp.get("error") or self.last_error or "Isaac Sim unreachable"),
+            }
+        parsed = self._parse_json_output(resp)
+        if not parsed or parsed.get("ok") is False:
+            err = str((parsed or {}).get("error") or "live_scene_controller returned invalid payload")
+            self.last_error = err
+            return {"ok": False, "isaac_synced": False, "result": parsed, "error": err}
+        return {"ok": True, "isaac_synced": True, "result": parsed, "error": None}
+
+    @staticmethod
+    def build_worker_patrol_snippet(
+        action: str,
+        *,
+        loop: bool = True,
+        hold_s: float = 10.5,
+        park: bool = True,
+        repo_root: str | Path | None = None,
+    ) -> str:
+        """Build Python snippet controlling `/World/Actors/Worker01` patrol in live Isaac Sim."""
+        root_str = str(Path(repo_root).resolve() if repo_root is not None else ROOT)
+        act = str(action).strip().lower()
+        if act == "start":
+            call = f"start_worker_patrol(loop={bool(loop)!r}, hold_s={float(hold_s)!r})"
+            fn = "start_worker_patrol"
+        elif act == "stop":
+            call = f"stop_worker_patrol(park={bool(park)!r})"
+            fn = "stop_worker_patrol"
+        elif act == "status":
+            call = "get_worker_patrol_status()"
+            fn = "get_worker_patrol_status"
+        else:
+            raise ValueError(f"Unsupported worker patrol action: {action!r}")
+        return (
+            "import json, sys\n"
+            f"repo_root = {root_str!r}\n"
+            "if repo_root not in sys.path: sys.path.insert(0, repo_root)\n"
+            f"from tools.isaac.live_scene_controller import {fn}\n"
+            f"print(json.dumps({call}, ensure_ascii=False))\n"
+        )
+
+    def control_worker_patrol(
+        self,
+        action: str,
+        *,
+        loop: bool = True,
+        hold_s: float = 10.5,
+        park: bool = True,
+        repo_root: str | Path | None = None,
+        timeout_s: float | None = None,
+    ) -> dict[str, Any]:
+        """Start, stop, or query live 3D Worker01 patrol in Isaac Sim via Kit python_server."""
+        code = self.build_worker_patrol_snippet(
+            action, loop=loop, hold_s=hold_s, park=park, repo_root=repo_root
+        )
+        eff_timeout = max(self.timeout_s, 4.0) if timeout_s is None else float(timeout_s)
+        resp = self.execute_python(code, timeout_s=eff_timeout)
+        if resp.get("status") != "ok":
+            return {
+                "ok": False,
+                "isaac_synced": False,
+                "result": None,
+                "error": str(resp.get("error") or self.last_error or "Isaac Sim unreachable"),
+            }
+        parsed = self._parse_json_output(resp)
+        if not parsed or parsed.get("ok") is False:
+            err = str((parsed or {}).get("error") or "Worker patrol command returned invalid payload")
+            self.last_error = err
+            return {"ok": False, "isaac_synced": False, "result": parsed, "error": err}
+        return {"ok": True, "isaac_synced": True, "result": parsed, "error": None}
+
+    def get_worker_patrol_status(
+        self,
+        *,
+        repo_root: str | Path | None = None,
+        timeout_s: float | None = None,
+    ) -> dict[str, Any]:
+        return self.control_worker_patrol("status", repo_root=repo_root, timeout_s=timeout_s)
+
 
 class WslNav2Client:
     """WSL2 ROS 2 Humble Nav2 action dispatcher on domain 45 (graceful offline reporting)."""
@@ -651,7 +766,10 @@ class SimGo2Adapter(RobotHAL):
         station_id: str | None = None,
         timeout_s: float = 60.0,
         cancel_check: Any = None,
+        *,
+        is_dock_return: bool = False,
     ) -> NavigationResult:
+        _ = is_dock_return
         start = self._clock()
         self._manual_mode = False
         self._rerouting = False
@@ -841,6 +959,34 @@ class SimGo2Adapter(RobotHAL):
             )
         elif fault_type == "estop":
             self.safe_stop()
+
+    def sync_instruments_live(
+        self,
+        readings_map: dict[str, float],
+        defects: dict[str, str] | None = None,
+        *,
+        timeout_s: float | None = None,
+    ) -> dict[str, Any]:
+        """Delegate live 3D instrument synchronization to the underlying Kit client."""
+        if hasattr(self.kit, "apply_readings_live"):
+            return self.kit.apply_readings_live(readings_map, defects=defects, timeout_s=timeout_s)
+        return {"ok": False, "isaac_synced": False, "result": None, "error": "Kit client does not support live sync"}
+
+    def control_worker_patrol(
+        self,
+        action: str,
+        *,
+        loop: bool = True,
+        hold_s: float = 10.5,
+        park: bool = True,
+        timeout_s: float | None = None,
+    ) -> dict[str, Any]:
+        """Delegate live 3D Worker01 patrol control to the underlying Kit client."""
+        if hasattr(self.kit, "control_worker_patrol"):
+            return self.kit.control_worker_patrol(
+                action, loop=loop, hold_s=hold_s, park=park, timeout_s=timeout_s
+            )
+        return {"ok": False, "isaac_synced": False, "result": None, "error": "Kit client does not support worker patrol"}
 
     def clear_faults(self) -> None:
         now = self._clock()

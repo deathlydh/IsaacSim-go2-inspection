@@ -276,6 +276,119 @@ class CvPipelineV3Test(unittest.TestCase):
             )
             self.assertTrue(metrics["all_targets_passed"], f"Targets failed: {metrics['targets_met']}")
 
+    def test_realistic_mode_determinism_variation_and_distinct_station_anomalies(self) -> None:
+        from sim.instrument_simulator import (
+            INSTRUMENT_META,
+            InstrumentSimulator,
+            VALID_MODES,
+            classify_threshold,
+        )
+
+        self.assertIn("realistic", VALID_MODES)
+        for legacy_mode in ("normal", "warning", "alarm", "mixed", "drift"):
+            self.assertIn(legacy_mode, VALID_MODES)
+            legacy_sim = InstrumentSimulator(seed=42, mode=legacy_mode, run_index=0)
+            self.assertEqual(len(legacy_sim.get_readings_map()), 64)
+
+        readings_by_seed: list[dict[str, float]] = []
+        for seed in (101, 202, 777, 1337, 4242, 98765):
+            for run_idx in (0, 1, 2):
+                sim_a = InstrumentSimulator(seed=seed, mode="realistic", run_index=run_idx)
+                sim_b = InstrumentSimulator(seed=seed, mode="realistic", run_index=run_idx)
+                map_a = sim_a.get_readings_map()
+                map_b = sim_b.get_readings_map()
+                an_a = sim_a.get_anomalies()
+                an_b = sim_b.get_anomalies()
+
+                # Exact determinism for identical (seed, run_index)
+                self.assertEqual(map_a, map_b)
+                self.assertEqual(an_a, an_b)
+                self.assertEqual(len(map_a), 64)
+
+                # Non-mutating run_index lookup matches fresh instance
+                self.assertEqual(sim_a.get_readings_map(run_index=run_idx + 1), InstrumentSimulator(seed=seed, mode="realistic", run_index=run_idx + 1).get_readings_map())
+                self.assertEqual(sim_a.run_index, run_idx)
+
+                # 2..4 anomalies total: 1..2 alarms + 1..2 warnings, all on DIFFERENT stations
+                alarms = [a for a in an_a if a["status"] == "alarm"]
+                warns = [a for a in an_a if a["status"] == "warning"]
+                self.assertGreaterEqual(len(an_a), 2, f"Too few anomalies for seed={seed} run={run_idx}")
+                self.assertLessEqual(len(an_a), 4, f"Too many anomalies for seed={seed} run={run_idx}")
+                self.assertIn(len(alarms), (1, 2))
+                self.assertIn(len(warns), (1, 2))
+
+                anomaly_stations = [a["station_id"] for a in an_a]
+                self.assertEqual(
+                    len(anomaly_stations),
+                    len(set(anomaly_stations)),
+                    f"Anomalies must be on distinct stations: {an_a}",
+                )
+
+                # Verify anomaly payloads & that all remaining instruments are strictly nominal
+                anomaly_ids = {a["instrument_id"] for a in an_a}
+                for a in an_a:
+                    for key in ("station", "station_id", "instrument_id", "value", "unit", "status"):
+                        self.assertIn(key, a)
+                    kind = INSTRUMENT_META[a["instrument_id"][-1]]["type"]
+                    self.assertEqual(classify_threshold(kind, a["value"]), a["status"])
+
+                for inst_id, val in map_a.items():
+                    if inst_id not in anomaly_ids:
+                        kind = INSTRUMENT_META[inst_id[-1]]["type"]
+                        self.assertEqual(
+                            classify_threshold(kind, val),
+                            "normal",
+                            f"Non-anomaly {inst_id}={val} should be normal",
+                        )
+
+            # Meaningful variation across run_index
+            s_var = InstrumentSimulator(seed=seed, mode="realistic", run_index=0)
+            r0 = s_var.get_readings_map(run_index=0)
+            r1 = s_var.get_readings_map(run_index=1)
+            diff_count = sum(1 for k in r0 if r0[k] != r1[k])
+            self.assertGreater(diff_count, 50, "Expected live readings to vary across run_index")
+            readings_by_seed.append(r0)
+
+        # Meaningful variation across different seeds
+        for i in range(len(readings_by_seed) - 1):
+            diff_seed = sum(1 for k in readings_by_seed[i] if readings_by_seed[i][k] != readings_by_seed[i + 1][k])
+            self.assertGreater(diff_seed, 50, "Expected live readings to vary across seeds")
+
+    def test_mock_go2_ptz_upward_pitch_cv_reads_4_of_4_accurately(self) -> None:
+        from adapters.mock_go2 import MockGo2Adapter
+
+        adapter = MockGo2Adapter(seed=777, time_scale=0.0)
+        adapter.reconfigure_simulator(seed=777, mode="realistic", run_index=2)
+        truth_map = adapter.get_readings_map()
+
+        for station_id in ("R01", "E03", "P04", "V02", "V03", "V04"):
+            with self.subTest(station_id=station_id):
+                frame = adapter.capture_frame(station_id=station_id, lighting="normal")
+                self.assertGreaterEqual(adapter.last_capture_pitch_deg, 8.0)
+                self.assertLessEqual(adapter.last_capture_pitch_deg, 14.0)
+
+                res = analyze_station_frame(frame.image_rgb, station_hint=station_id)
+                self._assert_contract_schema(res)
+                self.assertTrue(res["tag_detected"], f"AprilTag missed at PTZ pitch on {station_id}")
+                self.assertTrue(res["homography_ok"])
+                self.assertEqual(res["station_id"], station_id)
+                self.assertEqual(res["detection_method"], "apriltag_homography")
+
+                for r in res["readings"]:
+                    self.assertEqual(r["read_status"], "ok", f"PTZ pitch read failed on {r['instrument_id']}: {r}")
+                    expected = truth_map[r["instrument_id"]]
+                    tol = (
+                        1.5
+                        if r["instrument_type"] == "temperature"
+                        else (0.5 if r["instrument_type"] == "carbon_dioxide" else 0.05)
+                    )
+                    self.assertAlmostEqual(
+                        r["value"],
+                        expected,
+                        delta=tol,
+                        msg=f"PTZ pitch mismatch on {r['instrument_id']}: got {r['value']} vs {expected}",
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()

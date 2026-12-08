@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { CameraFeed } from '../components/CameraFeed';
 import { FactoryMapCanvas } from '../components/FactoryMapCanvas';
+import { SimModeSeedControl, formatSimModeRu } from '../components/SimModeSeedControl';
 import { MissionStateBadge, SeverityBadge } from '../components/StatusBadges';
 import { STEP_RU, formatTimestamp } from '../constants/factory';
 import { useApp } from '../context/AppContext';
@@ -33,6 +34,8 @@ export const OverviewView: React.FC = () => {
     openStationOnMap,
     startQuickInspection,
     setDemoDrawerOpen,
+    activeMissionSeed,
+    activeMissionSimMode,
   } = useApp();
 
   const [starting, setStarting] = useState(false);
@@ -108,6 +111,16 @@ export const OverviewView: React.FC = () => {
               {telemetry.mission_id && (
                 <span className="px-2.5 py-1 rounded-full bg-slate-800/90 border border-slate-700/80 text-xs font-mono-num text-slate-300">
                   Миссия #{telemetry.mission_id}
+                </span>
+              )}
+              {activeMissionSeed !== null && (
+                <span className="px-2.5 py-1 rounded-full bg-slate-900/90 border border-cyan-500/30 text-xs font-mono-num text-cyan-200">
+                  Seed: {activeMissionSeed}
+                </span>
+              )}
+              {activeMissionSimMode && (
+                <span className="px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700/80 text-xs text-slate-300">
+                  {formatSimModeRu(activeMissionSimMode)}
                 </span>
               )}
               {telemetry.progress.current_station_id && (
@@ -219,6 +232,8 @@ export const OverviewView: React.FC = () => {
                 </div>
               </div>
             </div>
+            {/* Compact Realistic / Normal mode + Seed selector before start */}
+            <SimModeSeedControl compact showActiveSeed={false} />
           </div>
 
           {/* Right primary CTA block */}
