@@ -11,7 +11,9 @@ Injected args (isaacsim_send.py --arg):
                 "robot_lab"    - robot_lab policy from rl_sar (trained for a trot), tools/isaac/policies
                 "nvidia_rough" - NVIDIA Isaac Lab rough-terrain checkpoint with a height scan
                 (default "robot_lab", see docs/gait_ab/RESULTS.md)
-    camera:     create the Go2 front camera (default True); camera_window: show its 640x360 window (default True)
+    camera:     create the Go2 inspection camera (default True); camera_window: show its 640x360 window (default True)
+    camera_mount: "front" (V1 default, head mount) or "ptz_mast" (Factory V2 default, back-deck PTZ mast +20 deg)
+    camera_pitch_deg: optional upward pitch override in degrees (defaults to mount preset)
     heading_hold: keep the heading while N/M are not pressed (default True)
     kp:         robot_lab only: actuator stiffness 25 (default, training) or 20 (rl_sar deployment)
     speed:      m/s (and rad/s for turning) per arrow key, clipped to the policy's training range (default 0.5)
@@ -49,6 +51,10 @@ if "camera" not in dir():
     camera = True
 if "camera_window" not in dir():
     camera_window = True
+if "camera_mount" not in dir():
+    camera_mount = "ptz_mast" if "factory_v2" in os.path.basename(scene_path).lower() else "front"
+if "camera_pitch_deg" not in dir():
+    camera_pitch_deg = None
 if "speed" not in dir():
     speed = 0.5
 if "autoplay" not in dir():
@@ -131,7 +137,8 @@ class Go2Session:
         self._key_sub = None
         self._stage_closing_sub = None
 
-    def start(self, position, orientation, with_camera, with_window):
+    def start(self, position, orientation, with_camera, with_window,
+              camera_mount="front", camera_pitch_deg=None):
         self.runner = build_runner(self.policy, position, orientation)
         self.runner.spawn()
         try:
@@ -143,7 +150,12 @@ class Go2Session:
         self._ids.append(SimulationManager.register_callback(self._on_stop, IsaacEvents.TIMELINE_STOP))
         command_control.install_control(self)
         if with_camera:
-            self.camera = FrontCamera.create(robot_path=ROBOT_PATH, window=with_window)
+            self.camera = FrontCamera.create(
+                robot_path=ROBOT_PATH,
+                window=with_window,
+                mount=camera_mount,
+                pitch_deg=camera_pitch_deg,
+            )
         # If the stage is replaced (File > Open/New or a re-run), release everything BEFORE teardown:
         # a camera annotator outliving its render product corrupts the CUDA context (seen: error 700).
         self._stage_closing_sub = carb.eventdispatcher.get_eventdispatcher().observe_event(
@@ -272,7 +284,8 @@ RenderingManager.set_dt(1.0 / RENDER_HZ)
 # 4. Robot + policy + keyboard + camera.
 position, orientation, spawn_source = spawn_pose(scene_path)
 session = Go2Session(policy, speed, heading_hold)
-session.start(position, orientation, camera, camera_window)
+session.start(position, orientation, camera, camera_window,
+              camera_mount=camera_mount, camera_pitch_deg=camera_pitch_deg)
 sys._go2_inspection_session = session
 await app.next_update_async()
 

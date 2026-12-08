@@ -8,7 +8,10 @@ HEIGHT = 6.0
 SPAWN = {"position": [-12, -8.3, 0], "yaw_deg": 90}
 RADIUS, TRACK_ALLOWANCE = .55, .30
 PANEL = (.22, 1.68, .95)  # depth, width, height
-FACE_Z = .50
+FACE_Z = 1.28
+PTZ_LENS_FORWARD_M = 0.20
+PTZ_LENS_HEIGHT_M = 0.58
+PTZ_PITCH_DEG = 20.0
 STANDOFF = 2.18  # base centre to front of panel
 ELECTRICAL_STANDOFF = 2.15
 BLOCK = ((4.7, 1.4, 0), (5.3, 5.65, 1.8))
@@ -130,8 +133,14 @@ def station_profile(s):
         "world_face_center_m": [*s.face, FACE_Z], "world_face_normal": [-dx, -dy, 0],
         "nominal_stop_world": {"x": x, "y": y, "yaw_deg": s.yaw},
         "approach_and_exit_world_xy": s.approach,
-        "camera": {"world_look_direction": [dx, dy, 0],
-                   "nominal_face_distance_m": round(s.standoff - .32715, 3)},
+        "camera": {
+            "mount": "ptz_mast",
+            "world_look_direction": [dx, dy, 0],
+            "lens_forward_offset_m": PTZ_LENS_FORWARD_M,
+            "lens_height_m": PTZ_LENS_HEIGHT_M,
+            "pitch_deg": PTZ_PITCH_DEG,
+            "nominal_face_distance_m": round(s.standoff - PTZ_LENS_FORWARD_M, 3),
+        },
         "instrument_ids": [s.id + suffix for suffix, *_ in INSTRUMENT_TYPES]
                           + [extra.id for extra in EXTRAS if extra.station == s.id],
     }

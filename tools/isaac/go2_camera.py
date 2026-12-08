@@ -96,18 +96,42 @@ import time
 import weakref
 import zlib
 
-import carb
 import numpy as np
-import omni.kit.app
-import omni.usd
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdRender
+try:
+    import carb
+    import omni.kit.app
+    import omni.usd
+except ImportError:  # allow pure-Python / offline OpenUSD unit tests without Kit runtime
+    carb = None
+    omni = None
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdRender, UsdShade
 
-# --- Mounting (official Unitree go2_description.urdf, BSD-3) -------------------------------------------
+# --- Mounting (official Unitree go2_description.urdf, BSD-3, plus V3.1 back-deck PTZ inspection mast) --
 ROBOT_PATH = "/World/Robot"
-MOUNT_NAME = "front_camera"  # Xform under <robot>/base
+MOUNT_NAME = "front_camera"  # Xform under <robot>/base (V1 compatibility)
+PTZ_MOUNT_NAME = "ptz_mast"  # Xform under <robot>/base (Factory V2 back-deck PTZ mast, TZ §4)
 CAMERA_NAME = "rgb"  # Camera under the mount
 MOUNT_TRANSLATION = (0.32715, 0.0, 0.04297)  # metres, robot body frame (x fwd, y left, z up)
+PTZ_BASE_TRANSLATION = (0.18, 0.0, 0.06)  # top-deck mast base plate in robot body frame
+PTZ_LENS_LOCAL_OFFSET = (0.02, 0.0, 0.21)  # lens relative to ptz_mast origin -> total (0.20, 0.0, 0.27)
+PTZ_LENS_TRANSLATION = (0.20, 0.0, 0.27)  # lens offset in robot body frame (z_world ~ 0.58 m at z_base ~ 0.31 m)
+PTZ_LENS_HEIGHT_NOMINAL_M = 0.58
+PTZ_PITCH_DEG = 20.0  # upward pitch so ~2.0 m standoff centers z=1.28 m instrument panels in 1280x720
 CAMERA_ORIENTATION_WXYZ = (0.5, 0.5, -0.5, -0.5)  # USD camera (-Z fwd, +Y up) -> robot (+X fwd, +Z up)
+
+
+def camera_orientation_wxyz(pitch_deg: float = 0.0) -> tuple[float, float, float, float]:
+    """Return local (w, x, y, z) quaternion for USD Camera pitched upward by ``pitch_deg``.
+
+    In robot ``base`` frame (+X forward, +Y left, +Z up), a USD Camera looks along its local -Z
+    axis with +Y as image up and +X as image right (-Y_robot). Rotating around camera +X by
+    ``+pitch_deg`` tilts the optical axis upward toward +Z_robot by ``pitch_deg`` with zero roll.
+    """
+    half = math.radians(float(pitch_deg)) * 0.5
+    c, s = math.cos(half), math.sin(half)
+    # Hamilton product: (0.5, 0.5, -0.5, -0.5) * (c, s, 0, 0)
+    return (0.5 * (c - s), 0.5 * (c + s), -0.5 * (c + s), -0.5 * (c - s))
+
 
 # --- Lens (Go2 front camera calibration, 1280x720: fx = 864.4 px) ------------------------------------
 CALIBRATION_WIDTH_PX = 1280
@@ -120,6 +144,130 @@ _WRAPPER_LENS_SCALE = 10.0
 
 # --- Second window --------------------------------------------------------------------------------------
 WINDOW_TITLE = "Go2 Front Camera"
+
+MOUNT_PRESETS: dict[str, dict] = {
+    "front": {
+        "mount_name": MOUNT_NAME,
+        "mount_translation": MOUNT_TRANSLATION,
+        "lens_local_offset": (0.0, 0.0, 0.0),
+        "lens_translation": MOUNT_TRANSLATION,
+        "pitch_deg": 0.0,
+        "has_visual_mast": False,
+    },
+    "ptz_mast": {
+        "mount_name": PTZ_MOUNT_NAME,
+        "mount_translation": PTZ_BASE_TRANSLATION,
+        "lens_local_offset": PTZ_LENS_LOCAL_OFFSET,
+        "lens_translation": PTZ_LENS_TRANSLATION,
+        "pitch_deg": PTZ_PITCH_DEG,
+        "has_visual_mast": True,
+    },
+}
+
+
+def _define_simple_material(
+    stage: Usd.Stage,
+    path: str,
+    color: tuple[float, float, float],
+    *,
+    metallic: float = 0.0,
+    roughness: float = 0.4,
+    emissive: tuple[float, float, float] | None = None,
+) -> UsdShade.Material:
+    mat = UsdShade.Material.Define(stage, path)
+    surf = UsdShade.Shader.Define(stage, f"{path}/Surface")
+    surf.CreateIdAttr("UsdPreviewSurface")
+    surf.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*color))
+    surf.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(float(metallic))
+    surf.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(float(roughness))
+    if emissive is not None:
+        surf.CreateInput("emissiveColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*emissive))
+    mat.CreateSurfaceOutput().ConnectToSource(surf.ConnectableAPI(), "surface")
+    return mat
+
+
+def _visual_box(
+    stage: Usd.Stage,
+    path: str,
+    xyz: tuple[float, float, float],
+    size: tuple[float, float, float],
+    material: UsdShade.Material,
+) -> UsdGeom.Cube:
+    cube = UsdGeom.Cube.Define(stage, path)
+    cube.CreateSizeAttr(1.0)
+    xf = UsdGeom.XformCommonAPI(cube)
+    xf.SetTranslate(Gf.Vec3d(*xyz))
+    xf.SetScale(Gf.Vec3f(*size))
+    UsdShade.MaterialBindingAPI.Apply(cube.GetPrim()).Bind(material)
+    return cube
+
+
+def _visual_cylinder(
+    stage: Usd.Stage,
+    path: str,
+    xyz: tuple[float, float, float],
+    axis: str,
+    radius: float,
+    height: float,
+    material: UsdShade.Material,
+) -> UsdGeom.Cylinder:
+    cyl = UsdGeom.Cylinder.Define(stage, path)
+    cyl.CreateAxisAttr(axis)
+    cyl.CreateRadiusAttr(float(radius))
+    cyl.CreateHeightAttr(float(height))
+    UsdGeom.XformCommonAPI(cyl).SetTranslate(Gf.Vec3d(*xyz))
+    UsdShade.MaterialBindingAPI.Apply(cyl.GetPrim()).Bind(material)
+    return cyl
+
+
+def build_ptz_mast_visuals(
+    stage: Usd.Stage,
+    mount_path: str,
+    *,
+    pitch_deg: float = PTZ_PITCH_DEG,
+) -> Usd.Prim:
+    """Author pure-visual 3D aluminum mast + compact dark 2-axis PTZ camera head under ``mount_path``.
+
+    All geometry has ZERO PhysX CollisionAPI and ZERO mass so LiDAR raycasts and locomotion
+    dynamics are 100% unaffected. All PTZ head meshes sit strictly behind the optical lens origin
+    (``x_head <= -0.005 m``) so the housing never enters the camera near clip plane.
+    """
+    vis_root = f"{mount_path}/Visuals"
+    mats_root = f"{vis_root}/Materials"
+    UsdGeom.Xform.Define(stage, vis_root)
+    stage.DefinePrim(mats_root, "Scope")
+
+    dark_mat = _define_simple_material(stage, f"{mats_root}/DarkAnodized", (0.11, 0.13, 0.16), metallic=0.72, roughness=0.38)
+    alum_mat = _define_simple_material(stage, f"{mats_root}/BrushedAlum", (0.58, 0.62, 0.66), metallic=0.85, roughness=0.30)
+    lens_mat = _define_simple_material(stage, f"{mats_root}/OpticsGlass", (0.04, 0.08, 0.14), metallic=0.10, roughness=0.08)
+    led_mat = _define_simple_material(stage, f"{mats_root}/StatusLed", (0.15, 0.95, 0.48), roughness=0.25, emissive=(0.18, 1.10, 0.56))
+
+    # 1. Deck base plate + vertical extruded mast column (local origin at Go2 top deck (0.18, 0, 0.06))
+    _visual_box(stage, f"{vis_root}/BasePlate", (0.0, 0.0, 0.006), (0.084, 0.092, 0.012), dark_mat)
+    _visual_cylinder(stage, f"{vis_root}/MastCollar", (0.0, 0.0, 0.020), "Z", 0.022, 0.016, alum_mat)
+    _visual_cylinder(stage, f"{vis_root}/MastColumn", (0.0, 0.0, 0.095), "Z", 0.014, 0.150, alum_mat)
+
+    # 2. Compact 2-axis pan/tilt yoke (pan turret + twin tilt forks around lens height z_local = 0.21)
+    _visual_cylinder(stage, f"{vis_root}/PanBase", (0.0, 0.0, 0.178), "Z", 0.028, 0.020, dark_mat)
+    _visual_box(stage, f"{vis_root}/YokeBridge", (0.0, 0.0, 0.192), (0.030, 0.072, 0.010), dark_mat)
+    for tag, sy in (("Left", 0.032), ("Right", -0.032)):
+        _visual_box(stage, f"{vis_root}/Yoke{tag}", (0.0, sy, 0.214), (0.024, 0.008, 0.042), dark_mat)
+        _visual_cylinder(stage, f"{vis_root}/TiltPivot{tag}", (0.0, sy * 1.08, 0.212), "Y", 0.009, 0.008, alum_mat)
+
+    # 3. Pitched PTZ camera head centered at lens origin (0.02, 0, 0.21), tilted upward by +pitch_deg (-Y rotation)
+    lx, ly, lz = PTZ_LENS_LOCAL_OFFSET
+    head = UsdGeom.Xform.Define(stage, f"{vis_root}/CameraHead")
+    head_xf = UsdGeom.XformCommonAPI(head)
+    head_xf.SetTranslate(Gf.Vec3d(lx, ly, lz))
+    head_xf.SetRotate(Gf.Vec3f(0.0, -float(pitch_deg), 0.0))
+    head_path = f"{vis_root}/CameraHead"
+    # Housing and lens barrel stay strictly at x <= -0.005 m behind the camera optical center (0, 0, 0)
+    _visual_box(stage, f"{head_path}/Housing", (-0.040, 0.0, 0.0), (0.056, 0.052, 0.046), dark_mat)
+    _visual_cylinder(stage, f"{head_path}/LensBarrel", (-0.011, 0.0, 0.0), "X", 0.0165, 0.012, alum_mat)
+    _visual_cylinder(stage, f"{head_path}/LensRing", (-0.006, 0.0, 0.0), "X", 0.0145, 0.003, dark_mat)
+    _visual_cylinder(stage, f"{head_path}/LensGlass", (-0.0055, 0.0, 0.0), "X", 0.0120, 0.002, lens_mat)
+    _visual_box(stage, f"{head_path}/StatusLed", (-0.030, 0.0, 0.0245), (0.014, 0.008, 0.004), led_mat)
+    return stage.GetPrimAtPath(vis_root)
 
 # Strong references to live cameras, keyed by mount path. Stored on `sys` (the project convention, cf.
 # sys._go2_inspection_session) so it survives importlib.reload() of this module and the end of the
@@ -166,10 +314,29 @@ class FrontCamera:
     are (WIDTH, HEIGHT) unless stated otherwise; numpy images are (HEIGHT, WIDTH, ...).
     """
 
-    def __init__(self, robot_path: str, resolution: tuple[int, int], window_resolution: tuple[int, int],
-                 window_title: str, depth: bool):
+    def __init__(
+        self,
+        robot_path: str,
+        resolution: tuple[int, int],
+        window_resolution: tuple[int, int],
+        window_title: str,
+        depth: bool,
+        *,
+        mount: str = "front",
+        pitch_deg: float | None = None,
+    ):
+        if mount not in MOUNT_PRESETS:
+            raise ValueError(f"FrontCamera: unknown mount {mount!r}; expected one of {tuple(MOUNT_PRESETS)}")
+        preset = MOUNT_PRESETS[mount]
         self.robot_path = robot_path.rstrip("/")
-        self.mount_path = f"{self.robot_path}/base/{MOUNT_NAME}"
+        self.mount = mount
+        self.mount_name = preset["mount_name"]
+        self.mount_translation = tuple(preset["mount_translation"])
+        self.lens_local_offset = tuple(preset["lens_local_offset"])
+        self.lens_translation = tuple(preset["lens_translation"])
+        self.pitch_deg = float(preset["pitch_deg"] if pitch_deg is None else pitch_deg)
+        self.has_visual_mast = bool(preset["has_visual_mast"])
+        self.mount_path = f"{self.robot_path}/base/{self.mount_name}"
         self.camera_path = f"{self.mount_path}/{CAMERA_NAME}"
         self.resolution = (int(resolution[0]), int(resolution[1]))  # (W, H)
         self.window_resolution = (int(window_resolution[0]), int(window_resolution[1]))  # (W, H)
@@ -194,8 +361,10 @@ class FrontCamera:
         window_resolution: tuple[int, int] = (640, 360),
         depth: bool = False,
         window_title: str = WINDOW_TITLE,
+        mount: str = "front",
+        pitch_deg: float | None = None,
     ) -> "FrontCamera":
-        """Add the front camera to the robot at ``robot_path`` and return a live :class:`FrontCamera`.
+        """Add the front or back-deck PTZ mast camera to the robot at ``robot_path``.
 
         Args:
             robot_path: Robot root prim; the camera goes under ``<robot_path>/base``.
@@ -207,11 +376,16 @@ class FrontCamera:
             depth: Also attach the ``distance_to_image_plane`` annotator (metres, for debugging/ground truth;
                 the real Go2 front camera has no depth).
             window_title: Title of the viewport window (also used to find/destroy it).
+            mount: Mounting mode: ``"front"`` (V1 head mount, 0 deg pitch) or ``"ptz_mast"``
+                (Factory V2 back-deck mast + 2-axis PTZ housing at z ~ 0.58 m, +20 deg upward pitch).
+            pitch_deg: Optional override for upward camera pitch in degrees (defaults to preset).
 
         Raises:
             RuntimeError: If there is no stage, the robot base prim does not exist, or a camera prim at the
                 mount path exists in a layer other than the session layer (e.g. saved into the scene file).
         """
+        if omni is None:
+            raise RuntimeError("FrontCamera.create requires the Isaac Sim Kit runtime")
         # Imported here so that `import go2_camera` works even before these extensions are loaded.
         from isaacsim.sensors.experimental.rtx import CameraSensor, RtxCamera
 
@@ -222,12 +396,16 @@ class FrontCamera:
         if not stage.GetPrimAtPath(base_path).IsValid():
             raise RuntimeError(f"FrontCamera: robot base prim '{base_path}' does not exist (spawn the robot first)")
 
-        self = cls(robot_path, resolution, window_resolution, window_title, depth)
+        self = cls(robot_path, resolution, window_resolution, window_title, depth,
+                   mount=mount, pitch_deg=pitch_deg)
 
-        # 1. Clean up a previous camera on the same robot (live object, or leftovers of a crashed script).
-        previous = _registry().get(self.mount_path)
-        if previous is not None:
-            previous.close()
+        # 1. Clean up any previous camera on the same robot (both front_camera and ptz_mast mounts).
+        reg = _registry()
+        for preset in MOUNT_PRESETS.values():
+            other_mount = f"{self.robot_path}/base/{preset['mount_name']}"
+            previous = reg.get(other_mount)
+            if previous is not None:
+                previous.close()
         self._destroy_window_by_title()
         self._remove_render_products(stage)
         self._remove_prims(stage)
@@ -236,19 +414,22 @@ class FrontCamera:
             raise RuntimeError(f"FrontCamera: '{self.mount_path}' is defined in {layers}; remove it there first")
 
         width, height = self.resolution
+        orientation_wxyz = camera_orientation_wxyz(self.pitch_deg)
         try:
             # 2. Author the prims on the SESSION layer: they are visible to physics/rendering like any prim,
             #    but File > Save does not write them into the scene file.
             with Usd.EditContext(stage, stage.GetSessionLayer()):
-                mount = UsdGeom.Xform.Define(stage, self.mount_path)
-                mount.AddTranslateOp(UsdGeom.XformOp.PrecisionDouble).Set(Gf.Vec3d(*MOUNT_TRANSLATION))
+                mount_xf = UsdGeom.Xform.Define(stage, self.mount_path)
+                mount_xf.AddTranslateOp(UsdGeom.XformOp.PrecisionDouble).Set(Gf.Vec3d(*self.mount_translation))
+                if self.has_visual_mast:
+                    build_ptz_mast_visuals(stage, self.mount_path, pitch_deg=self.pitch_deg)
 
                 # RtxCamera = UsdGeom.Camera + OmniSensorAPI (enables omni:sensor:tickRate).
                 # It also resets the xform ops to translate/orient/scale, which set_local_poses() needs.
                 self.rtx_camera = RtxCamera(self.camera_path, tick_rate=float(tick_rate))
                 # LOCAL pose relative to the mount (the constructor's `orientations=` would be WORLD).
-                self.rtx_camera.set_local_poses(translations=[[0.0, 0.0, 0.0]],
-                                                orientations=[list(CAMERA_ORIENTATION_WXYZ)])
+                self.rtx_camera.set_local_poses(translations=[list(self.lens_local_offset)],
+                                                orientations=[list(orientation_wxyz)])
                 lens = self.rtx_camera.camera  # isaacsim.core.experimental.objects.Camera over the same prim
                 # The wrapper multiplies by 10 -> pass mm / 10 so USD stores 36.0 / 20.25 / 24.31 (see docstring).
                 lens.set_apertures(horizontal_apertures=HORIZONTAL_APERTURE_MM / _WRAPPER_LENS_SCALE,
@@ -276,9 +457,29 @@ class FrontCamera:
         return self
 
     @staticmethod
-    def live(robot_path: str = ROBOT_PATH) -> "FrontCamera | None":
-        """Return the live camera created for ``robot_path`` (e.g. from another isaacsim_send call), or None."""
-        return _registry().get(f"{robot_path.rstrip('/')}/base/{MOUNT_NAME}")
+    def live(robot_path: str = ROBOT_PATH, mount: str | None = None) -> "FrontCamera | None":
+        """Return the live camera created for ``robot_path`` (preferring ptz_mast when mount is omitted)."""
+        root = robot_path.rstrip("/")
+        reg = _registry()
+        if mount is not None:
+            if mount not in MOUNT_PRESETS:
+                raise ValueError(f"FrontCamera: unknown mount {mount!r}; expected one of {tuple(MOUNT_PRESETS)}")
+            return reg.get(f"{root}/base/{MOUNT_PRESETS[mount]['mount_name']}")
+        return reg.get(f"{root}/base/{PTZ_MOUNT_NAME}") or reg.get(f"{root}/base/{MOUNT_NAME}")
+
+    def extrinsics(self) -> dict:
+        """Return camera mount metadata relative to ``<robot>/base``."""
+        return {
+            "mount": self.mount,
+            "mount_path": self.mount_path,
+            "camera_path": self.camera_path,
+            "parent_frame": "base",
+            "mount_translation_m": list(self.mount_translation),
+            "lens_local_offset_m": list(self.lens_local_offset),
+            "translation_m": list(self.lens_translation),
+            "pitch_deg": self.pitch_deg,
+            "quaternion_wxyz": list(camera_orientation_wxyz(self.pitch_deg)),
+        }
 
     # ------------------------------------------------------------------ images
     def get_rgb(self) -> np.ndarray | None:

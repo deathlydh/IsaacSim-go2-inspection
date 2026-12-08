@@ -9,6 +9,28 @@
     "rate_hz": 10.0,
     "floor_max_z_m": 0.035
   },
+  "camera": {
+    "default_mount": "ptz_mast",
+    "resolution": [1280, 720],
+    "rate_hz": 10.0,
+    "mounts": {
+      "front": {
+        "prim_name": "front_camera",
+        "mount_translation_m": [0.32715, 0.0, 0.04297],
+        "lens_local_offset_m": [0.0, 0.0, 0.0],
+        "lens_height_nominal_m": 0.35,
+        "pitch_deg": 0.0
+      },
+      "ptz_mast": {
+        "prim_name": "ptz_mast",
+        "mount_translation_m": [0.18, 0.0, 0.06],
+        "lens_local_offset_m": [0.02, 0.0, 0.21],
+        "lens_translation_m": [0.20, 0.0, 0.27],
+        "lens_height_nominal_m": 0.58,
+        "pitch_deg": 20.0
+      }
+    }
+  },
   "bridge": {
     "odom_hz": 20.0,
     "clock_hz": 50.0,

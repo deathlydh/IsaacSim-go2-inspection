@@ -127,7 +127,7 @@ def connection(scene, path, yz, depth, end_z, color, lateral=0):
         scene.cylinder(path + "/Tap", (depth, y + lateral, end_z), "Z", .035, .043, "steel")
 
 
-def mount_instruments(scene, station_id):
+def mount_instruments(scene, station_id, face_z=1.28):
     extras = [item for item in EXTRAS if item.station == station_id]
     if not extras:
         return
@@ -160,19 +160,19 @@ def mount_instruments(scene, station_id):
         textured_plane_x(scene.stage, "/World/" + key + "/ID", (-.030, 0.0, label_height), .125, .034, id_mat)
 
         if kind in ("discharge_pressure", "flow"):
-            connection(scene, key + "/OutletPipe", (.05, .078), .70, 2.46 - .5 - item.z, "orange")
+            connection(scene, key + "/OutletPipe", (.05, .078), .70, 2.46 - face_z - item.z, "orange")
         elif kind == "suction_vacuum":
-            connection(scene, key + "/SuctionPipe", (0, -.087), 3.07, .68 - item.z, "blue")
+            connection(scene, key + "/SuctionPipe", (0, .087), 3.07, 1.18 - face_z - item.z, "blue")
         elif kind == "filter_differential_pressure":
             for label, side, color in (("HighSide", -.22, "orange"), ("LowSide", .22, "blue")):
                 scene.cylinder(f"{key}/{label}/Port", (.032, side / 2, -.048),
                                "Y", .023, abs(side), "steel")
                 scene.cylinder(f"{key}/{label}/Line", (.032, side, -.010),
                                "Z", .018, .084, color)
-                scene.cylinder(f"{key}/{label}/Bulkhead", (.075, side, .029),
-                               "X", .019, .090, color)
-                scene.cylinder(f"{key}/{label}/Nut", (.091, side, .029),
-                               "X", .030, .023, "steel")
+                scene.cylinder(f"{key}/{label}/Bulkhead", (.111, side, .029),
+                               "X", .019, .160, color)
+                scene.cylinder(f"{key}/{label}/Nut", (.175, side, .029),
+                               "X", .030, .025, "steel")
                 code = "H" if label == "HighSide" else "L"
                 leg_mat = scene.save_texture_material(
                     f"extra_port_{code}",
@@ -181,15 +181,16 @@ def mount_instruments(scene, station_id):
                 )
                 textured_plane_x(scene.stage, f"/World/{key}/{label}/Legend", (.005, side, -.089), .046, .030, leg_mat)
         elif kind == "tank_level":
-            connection(scene, key + "/UpperTap", (.08, .145), 1.68, 1.36, "teal", -.43)
-            connection(scene, key + "/LowerTap", (.08, -.145), 1.64, .19, "teal", -.43)
+            connection(scene, key + "/UpperTap", (.08, .145), 1.68, 2.25 - face_z - item.z, "teal", -.43)
+            connection(scene, key + "/LowerTap", (.08, -.145), 1.64, 1.08 - face_z - item.z, "teal", -.43)
         else:
-            connection(scene, key + "/Cable", (0, -.092), .23, -.64, "rubber")
+            connection(scene, key + "/Cable", (0, -.092), .12, -.64, "rubber")
         if kind == "platform_weight":
-            scene.box(key + "/Base", (-.315, 0, -.820), (.52, .69, .14), "dark", True)
-            scene.box(key + "/Deck", (-.315, 0, -.732), (.54, .70, .036), "steel")
+            floor_off = -face_z - item.z
+            scene.box(key + "/Base", (-.315, 0, floor_off + .080), (.52, .69, .14), "dark", True)
+            scene.box(key + "/Deck", (-.315, 0, floor_off + .168), (.54, .70, .036), "steel")
             for i in range(7):
-                scene.box(f"{key}/Grip{i}", (-.53 + .066 * i, 0, -.712), (.024, .64, .004), "rubber")
+                scene.box(f"{key}/Grip{i}", (-.53 + .066 * i, 0, floor_off + .188), (.024, .64, .004), "rubber")
 
 
 def show_indications(scene, values, variant_name="normal"):

@@ -180,6 +180,14 @@ def receiving(scene):
     box = scene.box
     _charging_dock(scene)
     sign(scene, "Dock/ReceivingSign", (-9.68, -.92, 1.53), 0, "RECEIVING", 1.6, subtext="ZONE A • LOGISTICS")
+    for idx, y in enumerate((-8.3, -5.4, -2.5, .04)):
+        stand = f"Receiving/Stand{idx}"
+        for j, dy in enumerate((-.64, .64)):
+            for k, z in enumerate((.42, 1.48)):
+                box(f"{stand}/WallStrut{j}_{k}", (-16.73, y + dy, z), (.54, .055, .055), "dark")
+                box(f"{stand}/WallPlate{j}_{k}", (-16.99, y + dy, z), (.02, .14, .14), "steel")
+        box(f"{stand}/CableBox", (-16.64, y + .50, .05), (.24, .22, .10), "dark")
+        scene.cylinder(f"{stand}/WallFeed", (-16.82, y + .50, .05), "X", .020, .36, "steel", segments=24)
     for i, y in enumerate((3.35, 6.18, 9.15)):
         rack(scene, f"Receiving/Rack{i}", -15.95, y, 1.42, 2.3,
              [(-.16, .68, .82, "cardboard"), (.14, 2.26, .52, "blue")])
@@ -196,16 +204,19 @@ def electrical(scene):
     box = scene.box
     for i, x in enumerate((-8.8, -6.5, -3.9, -1.55)):
         path = f"Electrical/Switchboard{i}"
-        box(path + "/Cabinet", (x, 9.95, 1.34), (1.66, 1.16, 2.68), "switchgear", True, tile_m=0.9)
-        box(path + "/Door", (x, 9.351, 1.70), (1.50, .055, 1.80), "door", tile_m=0.8)
-        for j, dx in enumerate((-.64, .62)):
-            box(f"{path}/Hinge{j}", (x+dx, 9.30, 1.78), (.065, .068, .34), "dark")
-        box(path + "/Handle", (x+.53, 9.30, 1.42), (.063, .069, .19), "dark")
+        # Tall 2.95 m industrial MCC cabinet set cleanly behind the raised z=1.28 m panel (zero z-fighting)
+        box(path + "/Cabinet", (x, 9.965, 1.475), (1.66, 1.03, 2.95), "switchgear", True, tile_m=0.9)
+        box(path + "/Door", (x, 9.432, 1.47), (1.54, .036, 2.78), "door", tile_m=0.8)
+        for j, dx in enumerate((-.72, .72)):
+            box(f"{path}/Hinge{j}", (x + dx, 9.406, 2.48), (.055, .036, .26), "dark")
+            box(f"{path}/HingeLow{j}", (x + dx, 9.406, .44), (.055, .036, .26), "dark")
+        # Door handle, 3 status lamps, and MCC-1..4 nameplate placed cleanly in z=2.25..2.73 m above panel & task lights
+        box(path + "/Handle", (x + .58, 9.396, 2.34), (.058, .048, .18), "dark")
         for j, color in enumerate(("led_green", "led_amber", "led_red")):
-            smooth_cylinder_mesh(scene.stage, f"/World/{path}/Lamp{j}", (x-.28+j*.22, 9.31, 2.23), "Y",
-                                 .038, .045, scene.materials[color], segments=24)
-        sign(scene, path + "/Tag", (x, 9.31, 2.47), 90, f"MCC-{i+1}", .76, height=.093, theme="electrical")
-        box(path + "/Cable", (x, 9.97, 3.34), (.24, .24, 1.3), "dark")
+            smooth_cylinder_mesh(scene.stage, f"/World/{path}/Lamp{j}", (x - .24 + j * .24, 9.400, 2.38), "Y",
+                                 .036, .040, scene.materials[color], segments=24)
+        sign(scene, path + "/Tag", (x, 9.370, 2.63), 90, f"MCC-{i+1}", .76, height=.093, theme="electrical")
+        box(path + "/Cable", (x, 9.97, 3.515), (.24, .24, 1.13), "dark")
     box("Electrical/Ladder", (-5.1, 10.0, 4.08), (9.44, .66, .22), "steel")
     for i in range(12):
         box(f"Electrical/LadderRung{i}", (-9.5+i*.79, 10, 4.23), (.11, .71, .12), "dark")
@@ -254,6 +265,14 @@ def water(scene):
         box(f"Water/Island/{side}Rail", (.05, y, 1.55), (7.55, .11, .10), "yellow")
         for j, x in enumerate((-3.64, -1.82, .15, 2.03, 3.75)):
             box(f"Water/Island/{side}Post{j}", (x, y, 1.13), (.11, .11, .88), "yellow")
+    # Vertical steel stanchions & instrument bridge tie-beams cleanly joining P01..P04 to North railing
+    box("Water/Island/BridgeBeamTop", (.055, 1.430, 1.42), (7.55, .044, .060), "steel")
+    box("Water/Island/BridgeBeamBot", (.055, 1.430, .88), (7.55, .044, .060), "steel")
+    for j, x in enumerate((-3.64, -1.82, .15, 2.03, 3.75)):
+        box(f"Water/Island/BridgeStanchion{j}", (x, 1.430, .76), (.064, .044, 1.44), "dark")
+        box(f"Water/Island/BridgeFoot{j}", (x, 1.450, .02), (.14, .10, .04), "steel")
+        box(f"Water/Island/RailTieTop{j}", (x, 1.335, 1.42), (.052, .19, .052), "steel")
+        box(f"Water/Island/RailTieBot{j}", (x, 1.335, .88), (.052, .19, .052), "steel")
     sign(scene, "Water/Island/Tag", (-3.81, -.55, 1.40), 0, "WATER TREATMENT", 1.88,
          height=.115, subtext="ZONE C • PROCESS SKID", theme="water")
 
@@ -263,18 +282,19 @@ def air_systems(scene):
     for k, (y, width) in enumerate(((5.45, 4.6), (1.8, 2.54), (-2.4, 4.55))):
         path = f"Air/Cabinet{k}"
         material = "airblue" if k < 2 else "teal"
-        box(path + "/Base", (16.23, y, .39), (1.38, width, .78), "steel", True)
-        box(path + "/Enclosure", (16.24, y, 1.82), (1.42, width, 2.13), material, tile_m=1.2)
+        # Tall 3.25 m AHU / FILTER / COMPRESSOR housings set cleanly behind z=1.28 m panels & V02D
+        box(path + "/Base", (16.27, y, .39), (1.32, width, .78), "steel", True)
+        box(path + "/Enclosure", (16.29, y, 2.015), (1.34, width, 2.47), material, tile_m=1.2)
         for i, offset in enumerate((-width*.27, width*.27)):
-            box(f"{path}/Door{i}", (15.51, y+offset, 1.75), (.08, width*.44, 1.78), "steel")
-            box(f"{path}/Grille{i}", (15.46, y+offset, 1.69), (.045, width*.37, .93), "dark")
-            for j in range(9):
-                box(f"{path}/Louver{i}_{j}", (15.43, y+offset, 1.30+j*.085),
-                    (.045, width*.35, .032), material)
-            box(f"{path}/Handle{i}", (15.42, y+offset+width*.18, 2.36), (.09, .085, .20), "dark")
+            box(f"{path}/Door{i}", (15.602, y+offset, 2.60), (.036, width*.44, 1.06), "steel")
+            box(f"{path}/Grille{i}", (15.574, y+offset, 2.50), (.020, width*.37, .70), "dark")
+            for j in range(8):
+                box(f"{path}/Louver{i}_{j}", (15.558, y+offset, 2.21+j*.082),
+                    (.022, width*.35, .030), material)
+            box(f"{path}/Handle{i}", (15.562, y+offset+width*.18, 2.55), (.044, .065, .18), "dark")
         label = ("AHU-01", "FILTER", "COMPRESSOR")[k]
-        sign(scene, path + "/Tag", (15.44, y, 2.66), 0, label, 1.1, height=.112, theme="air")
-    box("Air/Duct/Riser", (16.29, 5.45, 3.48), (.90, 1.08, 1.25), "steel")
+        sign(scene, path + "/Tag", (15.535, y, 3.04), 0, label, 1.1, height=.112, theme="air")
+    box("Air/Duct/Riser", (16.29, 5.45, 3.68), (.90, 1.08, .86), "steel")
     box("Air/Duct/Elbow", (15.86, 5.45, 4.18), (1.65, 1.08, .64), "steel")
     box("Air/Duct/Trunk", (14.77, .68, 4.18), (.88, 10.72, .64), "steel")
     for i, y in enumerate((-4.53, -2.9, -1.26, .37, 2.0, 3.63, 5.26)):
@@ -283,16 +303,16 @@ def air_systems(scene):
             for j, x in enumerate((14.39, 15.15)):
                 box(f"Air/Duct/Hanger{i}_{j}", (x, y, 5.22), (.07, .075, 1.59), "steel")
     box("Air/Duct/Branch", (15.33, -2.35, 4.19), (1.1, .84, .64), "steel")
-    box("Air/Duct/Drop", (16.00, -2.35, 3.50), (.63, .84, 1.52), "steel")
+    box("Air/Duct/Drop", (16.00, -2.35, 3.72), (.63, .84, .94), "steel")
     cyl("Air/Receiver/Shell", (16.08, -6.56, 1.42), "Z", .64, 2.42, "blue", bevel=.08)
     box("Air/Receiver/Plinth", (16.12, -6.56, .43), (1.44, 1.58, .86), "steel", True)
     bolted_flange(scene.stage, "/World/Air/Receiver/Top", (16.08, -6.56, 2.67), "Z",
                   .42, .15, scene.materials["steel"], scene.materials["dark"], n_bolts=10)
-    cyl("Air/Receiver/PipeRise", (16.08, -6.56, 2.95), "Z", .09, .61, "orange")
-    cyl("Air/Receiver/Link", (16.08, -4.55, 3.18), "Y", .09, 4.14, "orange")
-    cyl("Air/Receiver/CompressorUnion", (16.08, -2.50, 3.06), "Z", .105, .42, "orange")
+    cyl("Air/Receiver/PipeRise", (16.08, -6.56, 3.05), "Z", .09, .78, "orange")
+    cyl("Air/Receiver/Link", (16.08, -4.55, 3.42), "Y", .09, 4.14, "orange")
+    cyl("Air/Receiver/CompressorUnion", (16.08, -2.50, 3.34), "Z", .105, .22, "orange")
     for i, y in enumerate((-5.60, -3.88)):
-        box(f"Air/Receiver/Saddle{i}", (16.08, y, 3.42), (.39, .16, .47), "dark")
+        box(f"Air/Receiver/Saddle{i}", (16.08, y, 3.66), (.39, .16, .47), "dark")
     sign(scene, "Air/Receiver/Tag", (15.42, -6.56, 1.68), 0, "AR-01", .76, height=.12, theme="air")
     for i, y in enumerate((-7.7, 8.45)):
         box(f"Air/Guard{i}", (15.26, y, .54), (.21, .25, 1.08), "safety_stripes", True, tile_m=0.5)
