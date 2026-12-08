@@ -1,0 +1,1088 @@
+{
+  "schema_version": 1,
+  "site_id": "factory_v2",
+  "generated_utc": "2026-12-08T10:36:27.558398Z",
+  "frame_id": "map",
+  "world_frame_id": "world",
+  "map_yaml": "factory_v2.yaml",
+  "map_pgm": "factory_v2.pgm",
+  "source_rosbag": "/mnt/d/go2-inspection-factory-v2/reports/factory_v2/polished_verification/rosbag",
+  "slam_backend": "slam_toolbox::sync_slam_toolbox_node",
+  "map_metadata": {
+    "width_px": 441,
+    "height_px": 682,
+    "resolution_m": 0.05,
+    "origin_x": -2.725052,
+    "origin_y": -29.064939,
+    "free_cells": 272845,
+    "occupied_cells": 5438,
+    "unknown_cells": 22479,
+    "scans_processed": 4444
+  },
+  "world_to_map": {
+    "tx": 8.289012,
+    "ty": -11.985486,
+    "yaw_rad": -1.572404,
+    "yaw_deg": -90.0921
+  },
+  "map_to_world": {
+    "tx": -11.972142,
+    "ty": -8.308274,
+    "yaw_rad": 1.572404,
+    "yaw_deg": 90.0921
+  },
+  "map_to_odom_final": {
+    "x": 0.008319,
+    "y": 0.027845,
+    "yaw_rad": -0.001608
+  },
+  "initial_pose": {
+    "x": 0.008319,
+    "y": 0.027845,
+    "yaw_rad": -0.001608
+  },
+  "dock_pose_world": {
+    "x": -12.0,
+    "y": -8.3,
+    "yaw_deg": 90.0
+  },
+  "dock_pose_map": {
+    "x": 0.008319,
+    "y": 0.027845,
+    "yaw_rad": -0.001608,
+    "yaw_deg": -0.092,
+    "free_cell": true,
+    "pgm_pixel": 254,
+    "clearance_m": 1.358
+  },
+  "calibration": {
+    "world_anchor": {
+      "x": -12.0,
+      "y": -8.3,
+      "yaw_rad": 1.570796
+    },
+    "map_anchor": {
+      "x": 0.008319,
+      "y": 0.027845,
+      "yaw_rad": -0.001608
+    },
+    "map_pose_at_factory_spawn": {
+      "x": 0.008319,
+      "y": 0.027845,
+      "yaw_rad": -0.001608
+    },
+    "wall_alignment_rmse_m": 0.0245,
+    "wall_alignment_max_error_m": 0.0383,
+    "roundtrip_max_error_m": 0.0
+  },
+  "inspection": {
+    "station_id": "R01",
+    "goal": {
+      "x": 0.01176,
+      "y": 2.167842,
+      "yaw_rad": 1.569188
+    }
+  },
+  "stations": {
+    "R01": {
+      "station_id": "R01",
+      "zone": "receiving",
+      "world_pose": {
+        "x": -14.14,
+        "y": -8.3,
+        "yaw_deg": 180.0
+      },
+      "map_pose": {
+        "x": 0.01176,
+        "y": 2.167842,
+        "yaw_rad": 1.569188,
+        "yaw_deg": 89.908
+      },
+      "approach_world_xy": [
+        -12.0,
+        -8.3
+      ],
+      "approach_map_xy": [
+        0.008319,
+        0.027845
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 1.877,
+      "verified_world_pose": {
+        "x": -14.02756,
+        "y": -8.30804,
+        "yaw_deg": -172.1377
+      },
+      "verified_map_pose": {
+        "x": 0.003539,
+        "y": 2.055415,
+        "yaw_rad": 1.706411,
+        "yaw_deg": 97.77
+      }
+    },
+    "R02": {
+      "station_id": "R02",
+      "zone": "receiving",
+      "world_pose": {
+        "x": -14.14,
+        "y": -5.4,
+        "yaw_deg": 180.0
+      },
+      "map_pose": {
+        "x": 2.911756,
+        "y": 2.163179,
+        "yaw_rad": 1.569188,
+        "yaw_deg": 89.908
+      },
+      "approach_world_xy": [
+        -12.0,
+        -5.4
+      ],
+      "approach_map_xy": [
+        2.908315,
+        0.023182
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 2.297,
+      "verified_world_pose": {
+        "x": -14.03092,
+        "y": -5.40043,
+        "yaw_deg": -174.0186
+      },
+      "verified_map_pose": {
+        "x": 2.911151,
+        "y": 2.0541,
+        "yaw_rad": 1.673583,
+        "yaw_deg": 95.889
+      }
+    },
+    "R03": {
+      "station_id": "R03",
+      "zone": "receiving",
+      "world_pose": {
+        "x": -14.14,
+        "y": -2.5,
+        "yaw_deg": 180.0
+      },
+      "map_pose": {
+        "x": 5.811752,
+        "y": 2.158516,
+        "yaw_rad": 1.569188,
+        "yaw_deg": 89.908
+      },
+      "approach_world_xy": [
+        -12.0,
+        -2.5
+      ],
+      "approach_map_xy": [
+        5.808311,
+        0.018519
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 2.302,
+      "verified_world_pose": {
+        "x": -14.00564,
+        "y": -2.51861,
+        "yaw_deg": -177.7677
+      },
+      "verified_map_pose": {
+        "x": 5.792926,
+        "y": 2.024186,
+        "yaw_rad": 1.608149,
+        "yaw_deg": 92.14
+      }
+    },
+    "R04": {
+      "station_id": "R04",
+      "zone": "receiving",
+      "world_pose": {
+        "x": -14.14,
+        "y": 0.04,
+        "yaw_deg": 180.0
+      },
+      "map_pose": {
+        "x": 8.351749,
+        "y": 2.154431,
+        "yaw_rad": 1.569188,
+        "yaw_deg": 89.908
+      },
+      "approach_world_xy": [
+        -12.0,
+        0.04
+      ],
+      "approach_map_xy": [
+        8.348308,
+        0.014434
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 2.062,
+      "verified_world_pose": {
+        "x": -14.025,
+        "y": 0.03911,
+        "yaw_deg": -174.2812
+      },
+      "verified_map_pose": {
+        "x": 8.350674,
+        "y": 2.039433,
+        "yaw_rad": 1.669,
+        "yaw_deg": 95.627
+      }
+    },
+    "E01": {
+      "station_id": "E01",
+      "zone": "electrical",
+      "world_pose": {
+        "x": -8.8,
+        "y": 7.12,
+        "yaw_deg": 90.0
+      },
+      "map_pose": {
+        "x": 15.423153,
+        "y": -3.196947,
+        "yaw_rad": -0.001608,
+        "yaw_deg": -0.092
+      },
+      "approach_world_xy": [
+        -6.5,
+        7.12
+      ],
+      "approach_map_xy": [
+        15.419455,
+        -5.496944
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 1.023,
+      "verified_world_pose": {
+        "x": -8.65142,
+        "y": 7.1761,
+        "yaw_deg": 94.4557
+      },
+      "verified_map_pose": {
+        "x": 15.479014,
+        "y": -3.345617,
+        "yaw_rad": 0.076159,
+        "yaw_deg": 4.364
+      }
+    },
+    "E02": {
+      "station_id": "E02",
+      "zone": "electrical",
+      "world_pose": {
+        "x": -6.5,
+        "y": 7.12,
+        "yaw_deg": 90.0
+      },
+      "map_pose": {
+        "x": 15.419455,
+        "y": -5.496944,
+        "yaw_rad": -0.001608,
+        "yaw_deg": -0.092
+      },
+      "approach_world_xy": [
+        -6.5,
+        6.5
+      ],
+      "approach_map_xy": [
+        14.799455,
+        -5.495947
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 1.726,
+      "verified_world_pose": {
+        "x": -6.48447,
+        "y": 7.00496,
+        "yaw_deg": 95.6225
+      },
+      "verified_map_pose": {
+        "x": 15.30439,
+        "y": -5.512289,
+        "yaw_rad": 0.096523,
+        "yaw_deg": 5.53
+      }
+    },
+    "E03": {
+      "station_id": "E03",
+      "zone": "electrical",
+      "world_pose": {
+        "x": -3.9,
+        "y": 7.12,
+        "yaw_deg": 90.0
+      },
+      "map_pose": {
+        "x": 15.415274,
+        "y": -8.09694,
+        "yaw_rad": -0.001608,
+        "yaw_deg": -0.092
+      },
+      "approach_world_xy": [
+        -6.5,
+        7.12
+      ],
+      "approach_map_xy": [
+        15.419455,
+        -5.496944
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 1.015,
+      "verified_world_pose": {
+        "x": -3.96714,
+        "y": 7.24493,
+        "yaw_deg": 97.7836
+      },
+      "verified_map_pose": {
+        "x": 15.540312,
+        "y": -8.030001,
+        "yaw_rad": 0.134241,
+        "yaw_deg": 7.691
+      }
+    },
+    "E04": {
+      "station_id": "E04",
+      "zone": "electrical",
+      "world_pose": {
+        "x": -1.55,
+        "y": 7.12,
+        "yaw_deg": 90.0
+      },
+      "map_pose": {
+        "x": 15.411495,
+        "y": -10.446937,
+        "yaw_rad": -0.001608,
+        "yaw_deg": -0.092
+      },
+      "approach_world_xy": [
+        -6.5,
+        7.12
+      ],
+      "approach_map_xy": [
+        15.419455,
+        -5.496944
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 1.012,
+      "verified_world_pose": {
+        "x": -1.62278,
+        "y": 7.248,
+        "yaw_deg": 97.0802
+      },
+      "verified_map_pose": {
+        "x": 15.539612,
+        "y": -10.374363,
+        "yaw_rad": 0.121965,
+        "yaw_deg": 6.988
+      }
+    },
+    "P01": {
+      "station_id": "P01",
+      "zone": "water",
+      "world_pose": {
+        "x": -2.85,
+        "y": 3.78,
+        "yaw_deg": -90.0
+      },
+      "map_pose": {
+        "x": 12.07359,
+        "y": -9.141568,
+        "yaw_rad": 3.139985,
+        "yaw_deg": 179.908
+      },
+      "approach_world_xy": [
+        -3.85,
+        3.78
+      ],
+      "approach_map_xy": [
+        12.075198,
+        -8.141569
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 2.026,
+      "verified_world_pose": {
+        "x": -2.98481,
+        "y": 3.69991,
+        "yaw_deg": -85.7237
+      },
+      "verified_map_pose": {
+        "x": 11.993717,
+        "y": -9.006629,
+        "yaw_rad": -3.068565,
+        "yaw_deg": -175.816
+      }
+    },
+    "P02": {
+      "station_id": "P02",
+      "zone": "water",
+      "world_pose": {
+        "x": -0.85,
+        "y": 3.78,
+        "yaw_deg": -90.0
+      },
+      "map_pose": {
+        "x": 12.070374,
+        "y": -11.141565,
+        "yaw_rad": 3.139985,
+        "yaw_deg": 179.908
+      },
+      "approach_world_xy": [
+        -1.85,
+        3.78
+      ],
+      "approach_map_xy": [
+        12.071982,
+        -10.141567
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 2.03,
+      "verified_world_pose": {
+        "x": -0.94418,
+        "y": 3.64811,
+        "yaw_deg": -89.7472
+      },
+      "verified_map_pose": {
+        "x": 11.938635,
+        "y": -11.047174,
+        "yaw_rad": -3.138788,
+        "yaw_deg": -179.839
+      }
+    },
+    "P03": {
+      "station_id": "P03",
+      "zone": "water",
+      "world_pose": {
+        "x": 1.25,
+        "y": 3.78,
+        "yaw_deg": -90.0
+      },
+      "map_pose": {
+        "x": 12.066997,
+        "y": -13.241563,
+        "yaw_rad": 3.139985,
+        "yaw_deg": 179.908
+      },
+      "approach_world_xy": [
+        0.25,
+        3.78
+      ],
+      "approach_map_xy": [
+        12.068605,
+        -12.241564
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 2.217,
+      "verified_world_pose": {
+        "x": 1.11682,
+        "y": 3.69546,
+        "yaw_deg": -85.6688
+      },
+      "verified_map_pose": {
+        "x": 11.982671,
+        "y": -13.108247,
+        "yaw_rad": -3.067607,
+        "yaw_deg": -175.761
+      }
+    },
+    "P04": {
+      "station_id": "P04",
+      "zone": "water",
+      "world_pose": {
+        "x": 3.25,
+        "y": 3.78,
+        "yaw_deg": -90.0
+      },
+      "map_pose": {
+        "x": 12.063781,
+        "y": -15.24156,
+        "yaw_rad": 3.139985,
+        "yaw_deg": 179.908
+      },
+      "approach_world_xy": [
+        2.25,
+        3.78
+      ],
+      "approach_map_xy": [
+        12.065389,
+        -14.241561
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 1.986,
+      "verified_world_pose": {
+        "x": 3.12238,
+        "y": 3.70496,
+        "yaw_deg": -85.8625
+      },
+      "verified_map_pose": {
+        "x": 11.988946,
+        "y": -15.11382,
+        "yaw_rad": -3.070988,
+        "yaw_deg": -175.955
+      }
+    },
+    "V01": {
+      "station_id": "V01",
+      "zone": "air",
+      "world_pose": {
+        "x": 13.25,
+        "y": 5.7,
+        "yaw_deg": 0.0
+      },
+      "map_pose": {
+        "x": 13.967698,
+        "y": -25.244635,
+        "yaw_rad": -1.572404,
+        "yaw_deg": -90.092
+      },
+      "approach_world_xy": [
+        11.1,
+        5.7
+      ],
+      "approach_map_xy": [
+        13.971155,
+        -23.094637
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 2.295,
+      "verified_world_pose": {
+        "x": 13.33383,
+        "y": 5.56864,
+        "yaw_deg": 4.2627
+      },
+      "verified_map_pose": {
+        "x": 13.836203,
+        "y": -25.328253,
+        "yaw_rad": -1.498006,
+        "yaw_deg": -85.829
+      }
+    },
+    "V02": {
+      "station_id": "V02",
+      "zone": "air",
+      "world_pose": {
+        "x": 13.25,
+        "y": 2.4,
+        "yaw_deg": 0.0
+      },
+      "map_pose": {
+        "x": 10.667702,
+        "y": -25.239328,
+        "yaw_rad": -1.572404,
+        "yaw_deg": -90.092
+      },
+      "approach_world_xy": [
+        11.1,
+        2.4
+      ],
+      "approach_map_xy": [
+        10.671159,
+        -23.089331
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 2.301,
+      "verified_world_pose": {
+        "x": 13.37302,
+        "y": 2.48136,
+        "yaw_deg": 7.2655
+      },
+      "verified_map_pose": {
+        "x": 10.748864,
+        "y": -25.362479,
+        "yaw_rad": -1.445597,
+        "yaw_deg": -82.827
+      }
+    },
+    "V03": {
+      "station_id": "V03",
+      "zone": "air",
+      "world_pose": {
+        "x": 13.25,
+        "y": -1.0,
+        "yaw_deg": 0.0
+      },
+      "map_pose": {
+        "x": 7.267706,
+        "y": -25.233861,
+        "yaw_rad": -1.572404,
+        "yaw_deg": -90.092
+      },
+      "approach_world_xy": [
+        11.1,
+        -1.0
+      ],
+      "approach_map_xy": [
+        7.271164,
+        -23.083864
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 2.306,
+      "verified_world_pose": {
+        "x": 13.36395,
+        "y": -0.90611,
+        "yaw_deg": 7.4736
+      },
+      "verified_map_pose": {
+        "x": 7.361413,
+        "y": -25.347962,
+        "yaw_rad": -1.441965,
+        "yaw_deg": -82.619
+      }
+    },
+    "V04": {
+      "station_id": "V04",
+      "zone": "air",
+      "world_pose": {
+        "x": 13.25,
+        "y": -4.68,
+        "yaw_deg": 0.0
+      },
+      "map_pose": {
+        "x": 3.587711,
+        "y": -25.227943,
+        "yaw_rad": -1.572404,
+        "yaw_deg": -90.092
+      },
+      "approach_world_xy": [
+        11.1,
+        -4.68
+      ],
+      "approach_map_xy": [
+        3.591169,
+        -23.077946
+      ],
+      "free_cell": true,
+      "pgm_pixel": 254,
+      "clearance_m": 2.312,
+      "verified_world_pose": {
+        "x": 13.37295,
+        "y": -4.60056,
+        "yaw_deg": 6.7449
+      },
+      "verified_map_pose": {
+        "x": 3.666953,
+        "y": -25.351021,
+        "yaw_rad": -1.454684,
+        "yaw_deg": -83.347
+      }
+    }
+  },
+  "waypoints_map": {
+    "parking": {
+      "x": 0.008319,
+      "y": 0.027845,
+      "free_cell": true,
+      "clearance_m": 1.358
+    },
+    "receiving_north": {
+      "x": 10.108306,
+      "y": 0.011604,
+      "free_cell": true,
+      "clearance_m": 3.068
+    },
+    "blind_corner": {
+      "x": 10.099462,
+      "y": -5.488389,
+      "free_cell": true,
+      "clearance_m": 2.724
+    },
+    "west_split": {
+      "x": 12.079459,
+      "y": -5.491573,
+      "free_cell": true,
+      "clearance_m": 2.416
+    },
+    "electrical_door": {
+      "x": 14.199456,
+      "y": -5.494982,
+      "free_cell": true,
+      "clearance_m": 1.395
+    },
+    "electrical_cross": {
+      "x": 15.419455,
+      "y": -5.496944,
+      "free_cell": true,
+      "clearance_m": 1.726
+    },
+    "east_join": {
+      "x": 12.056142,
+      "y": -19.991554,
+      "free_cell": true,
+      "clearance_m": 2.098
+    },
+    "air_crossover": {
+      "x": 12.0477,
+      "y": -25.241547,
+      "free_cell": true,
+      "clearance_m": 2.298
+    },
+    "south_east": {
+      "x": 3.776153,
+      "y": -19.97824,
+      "free_cell": true,
+      "clearance_m": 4.519
+    },
+    "south_west": {
+      "x": 3.79947,
+      "y": -5.478258,
+      "free_cell": true,
+      "clearance_m": 1.934
+    },
+    "R01": {
+      "x": 0.01176,
+      "y": 2.167842,
+      "free_cell": true,
+      "clearance_m": 1.877
+    },
+    "R02": {
+      "x": 2.911756,
+      "y": 2.163179,
+      "free_cell": true,
+      "clearance_m": 2.297
+    },
+    "R03": {
+      "x": 5.811752,
+      "y": 2.158516,
+      "free_cell": true,
+      "clearance_m": 2.302
+    },
+    "R04": {
+      "x": 8.351749,
+      "y": 2.154431,
+      "free_cell": true,
+      "clearance_m": 2.062
+    },
+    "E01": {
+      "x": 15.423153,
+      "y": -3.196947,
+      "free_cell": true,
+      "clearance_m": 1.023
+    },
+    "E02": {
+      "x": 15.419455,
+      "y": -5.496944,
+      "free_cell": true,
+      "clearance_m": 1.726
+    },
+    "E03": {
+      "x": 15.415274,
+      "y": -8.09694,
+      "free_cell": true,
+      "clearance_m": 1.015
+    },
+    "E04": {
+      "x": 15.411495,
+      "y": -10.446937,
+      "free_cell": true,
+      "clearance_m": 1.012
+    },
+    "P01": {
+      "x": 12.07359,
+      "y": -9.141568,
+      "free_cell": true,
+      "clearance_m": 2.026
+    },
+    "P02": {
+      "x": 12.070374,
+      "y": -11.141565,
+      "free_cell": true,
+      "clearance_m": 2.03
+    },
+    "P03": {
+      "x": 12.066997,
+      "y": -13.241563,
+      "free_cell": true,
+      "clearance_m": 2.217
+    },
+    "P04": {
+      "x": 12.063781,
+      "y": -15.24156,
+      "free_cell": true,
+      "clearance_m": 1.986
+    },
+    "V01": {
+      "x": 13.967698,
+      "y": -25.244635,
+      "free_cell": true,
+      "clearance_m": 2.295
+    },
+    "V02": {
+      "x": 10.667702,
+      "y": -25.239328,
+      "free_cell": true,
+      "clearance_m": 2.301
+    },
+    "V03": {
+      "x": 7.267706,
+      "y": -25.233861,
+      "free_cell": true,
+      "clearance_m": 2.306
+    },
+    "V04": {
+      "x": 3.587711,
+      "y": -25.227943,
+      "free_cell": true,
+      "clearance_m": 2.312
+    },
+    "R01_lane": {
+      "x": 0.008319,
+      "y": 0.027845,
+      "free_cell": true,
+      "clearance_m": 1.358
+    },
+    "R02_lane": {
+      "x": 2.908315,
+      "y": 0.023182,
+      "free_cell": true,
+      "clearance_m": 2.363
+    },
+    "R03_lane": {
+      "x": 5.808311,
+      "y": 0.018519,
+      "free_cell": true,
+      "clearance_m": 2.358
+    },
+    "R04_lane": {
+      "x": 8.348308,
+      "y": 0.014434,
+      "free_cell": true,
+      "clearance_m": 2.52
+    }
+  },
+  "routes_map": {
+    "primary": [
+      {
+        "id": "parking",
+        "x": 0.008319,
+        "y": 0.027845
+      },
+      {
+        "id": "R01",
+        "x": 0.01176,
+        "y": 2.167842
+      },
+      {
+        "id": "R01_lane",
+        "x": 0.008319,
+        "y": 0.027845
+      },
+      {
+        "id": "R02_lane",
+        "x": 2.908315,
+        "y": 0.023182
+      },
+      {
+        "id": "R02",
+        "x": 2.911756,
+        "y": 2.163179
+      },
+      {
+        "id": "R02_lane",
+        "x": 2.908315,
+        "y": 0.023182
+      },
+      {
+        "id": "R03_lane",
+        "x": 5.808311,
+        "y": 0.018519
+      },
+      {
+        "id": "R03",
+        "x": 5.811752,
+        "y": 2.158516
+      },
+      {
+        "id": "R03_lane",
+        "x": 5.808311,
+        "y": 0.018519
+      },
+      {
+        "id": "R04_lane",
+        "x": 8.348308,
+        "y": 0.014434
+      },
+      {
+        "id": "R04",
+        "x": 8.351749,
+        "y": 2.154431
+      },
+      {
+        "id": "R04_lane",
+        "x": 8.348308,
+        "y": 0.014434
+      },
+      {
+        "id": "receiving_north",
+        "x": 10.108306,
+        "y": 0.011604
+      },
+      {
+        "id": "blind_corner",
+        "x": 10.099462,
+        "y": -5.488389
+      },
+      {
+        "id": "west_split",
+        "x": 12.079459,
+        "y": -5.491573
+      },
+      {
+        "id": "electrical_door",
+        "x": 14.199456,
+        "y": -5.494982
+      },
+      {
+        "id": "E02",
+        "x": 15.419455,
+        "y": -5.496944
+      },
+      {
+        "id": "E01",
+        "x": 15.423153,
+        "y": -3.196947
+      },
+      {
+        "id": "E03",
+        "x": 15.415274,
+        "y": -8.09694
+      },
+      {
+        "id": "E04",
+        "x": 15.411495,
+        "y": -10.446937
+      },
+      {
+        "id": "electrical_cross",
+        "x": 15.419455,
+        "y": -5.496944
+      },
+      {
+        "id": "electrical_door",
+        "x": 14.199456,
+        "y": -5.494982
+      },
+      {
+        "id": "west_split",
+        "x": 12.079459,
+        "y": -5.491573
+      },
+      {
+        "id": "P01",
+        "x": 12.07359,
+        "y": -9.141568
+      },
+      {
+        "id": "P02",
+        "x": 12.070374,
+        "y": -11.141565
+      },
+      {
+        "id": "P03",
+        "x": 12.066997,
+        "y": -13.241563
+      },
+      {
+        "id": "P04",
+        "x": 12.063781,
+        "y": -15.24156
+      },
+      {
+        "id": "east_join",
+        "x": 12.056142,
+        "y": -19.991554
+      },
+      {
+        "id": "air_crossover",
+        "x": 12.0477,
+        "y": -25.241547
+      },
+      {
+        "id": "V01",
+        "x": 13.967698,
+        "y": -25.244635
+      },
+      {
+        "id": "V02",
+        "x": 10.667702,
+        "y": -25.239328
+      },
+      {
+        "id": "V03",
+        "x": 7.267706,
+        "y": -25.233861
+      },
+      {
+        "id": "V04",
+        "x": 3.587711,
+        "y": -25.227943
+      },
+      {
+        "id": "air_crossover",
+        "x": 12.0477,
+        "y": -25.241547
+      },
+      {
+        "id": "east_join",
+        "x": 12.056142,
+        "y": -19.991554
+      },
+      {
+        "id": "west_split",
+        "x": 12.079459,
+        "y": -5.491573
+      },
+      {
+        "id": "blind_corner",
+        "x": 10.099462,
+        "y": -5.488389
+      },
+      {
+        "id": "receiving_north",
+        "x": 10.108306,
+        "y": 0.011604
+      },
+      {
+        "id": "parking",
+        "x": 0.008319,
+        "y": 0.027845
+      }
+    ],
+    "bypass": [
+      {
+        "id": "west_split",
+        "x": 12.079459,
+        "y": -5.491573
+      },
+      {
+        "id": "blind_corner",
+        "x": 10.099462,
+        "y": -5.488389
+      },
+      {
+        "id": "south_west",
+        "x": 3.79947,
+        "y": -5.478258
+      },
+      {
+        "id": "south_east",
+        "x": 3.776153,
+        "y": -19.97824
+      },
+      {
+        "id": "east_join",
+        "x": 12.056142,
+        "y": -19.991554
+      }
+    ]
+  }
+}

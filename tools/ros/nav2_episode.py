@@ -17,13 +17,18 @@ FINAL_TOPIC = "/cmd_vel"
 PROFILE = Path(__file__).resolve().parents[2] / "robots/go2_edu.json"
 
 
+SITE_LIVE_DOMAINS = {"factory_hall": "42", "factory_v2": "45"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--drive", action="store_true")
+    parser.add_argument("--site", default="factory_hall", choices=sorted(SITE_LIVE_DOMAINS))
     args = parser.parse_args()
-    live = os.environ.get("ROS_DOMAIN_ID") == "42"
+    expected_live = SITE_LIVE_DOMAINS[args.site]
+    live = os.environ.get("ROS_DOMAIN_ID") == expected_live
     if args.drive and not live:
-        parser.error("Motion is restricted to live domain 42")
+        parser.error(f"Motion is restricted to live domain {expected_live} for site {args.site}")
     return run(drive=args.drive, live=live)
 
 
