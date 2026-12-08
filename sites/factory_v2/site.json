@@ -319,7 +319,7 @@
       "world_face_center_m": [
         -16.32,
         -8.3,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         1,
@@ -336,12 +336,16 @@
         -8.3
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           -1,
           0,
           0
         ],
-        "nominal_face_distance_m": 1.853
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.98
       },
       "instrument_ids": [
         "R01T",
@@ -382,7 +386,7 @@
         "world_center_m": [
           -16.314,
           -8.3,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -410,7 +414,7 @@
       "world_face_center_m": [
         -16.32,
         -5.4,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         1,
@@ -427,12 +431,16 @@
         -5.4
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           -1,
           0,
           0
         ],
-        "nominal_face_distance_m": 1.853
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.98
       },
       "instrument_ids": [
         "R02T",
@@ -474,7 +482,7 @@
         "world_center_m": [
           -16.314,
           -5.4,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -502,7 +510,7 @@
       "world_face_center_m": [
         -16.32,
         -2.5,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         1,
@@ -519,12 +527,16 @@
         -2.5
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           -1,
           0,
           0
         ],
-        "nominal_face_distance_m": 1.853
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.98
       },
       "instrument_ids": [
         "R03T",
@@ -565,7 +577,7 @@
         "world_center_m": [
           -16.314,
           -2.5,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -593,7 +605,7 @@
       "world_face_center_m": [
         -16.32,
         0.04,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         1,
@@ -610,12 +622,16 @@
         0.04
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           -1,
           0,
           0
         ],
-        "nominal_face_distance_m": 1.853
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.98
       },
       "instrument_ids": [
         "R04T",
@@ -656,7 +672,7 @@
         "world_center_m": [
           -16.314,
           0.04,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -684,7 +700,7 @@
       "world_face_center_m": [
         -8.8,
         9.27,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         0,
@@ -701,12 +717,16 @@
         7.12
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           0,
           1,
           0
         ],
-        "nominal_face_distance_m": 1.823
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.95
       },
       "instrument_ids": [
         "E01T",
@@ -747,7 +767,7 @@
         "world_center_m": [
           -8.8,
           9.264,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -775,7 +795,7 @@
       "world_face_center_m": [
         -6.5,
         9.27,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         0,
@@ -792,12 +812,16 @@
         6.5
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           0,
           1,
           0
         ],
-        "nominal_face_distance_m": 1.823
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.95
       },
       "instrument_ids": [
         "E02T",
@@ -838,7 +862,7 @@
         "world_center_m": [
           -6.5,
           9.264,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -866,7 +890,7 @@
       "world_face_center_m": [
         -3.9,
         9.27,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         0,
@@ -883,12 +907,16 @@
         7.12
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           0,
           1,
           0
         ],
-        "nominal_face_distance_m": 1.823
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.95
       },
       "instrument_ids": [
         "E03T",
@@ -931,7 +959,7 @@
         "world_center_m": [
           -3.9,
           9.264,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -959,7 +987,7 @@
       "world_face_center_m": [
         -1.55,
         9.27,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         0,
@@ -976,12 +1004,16 @@
         7.12
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           0,
           1,
           0
         ],
-        "nominal_face_distance_m": 1.823
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.95
       },
       "instrument_ids": [
         "E04T",
@@ -1022,7 +1054,7 @@
         "world_center_m": [
           -1.55,
           9.264,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -1050,7 +1082,7 @@
       "world_face_center_m": [
         -2.85,
         1.6,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         0,
@@ -1067,12 +1099,16 @@
         3.78
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           0,
           -1,
           0
         ],
-        "nominal_face_distance_m": 1.853
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.98
       },
       "instrument_ids": [
         "P01T",
@@ -1113,7 +1149,7 @@
         "world_center_m": [
           -2.85,
           1.606,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -1141,7 +1177,7 @@
       "world_face_center_m": [
         -0.85,
         1.6,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         0,
@@ -1158,12 +1194,16 @@
         3.78
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           0,
           -1,
           0
         ],
-        "nominal_face_distance_m": 1.853
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.98
       },
       "instrument_ids": [
         "P02T",
@@ -1207,7 +1247,7 @@
         "world_center_m": [
           -0.85,
           1.606,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -1235,7 +1275,7 @@
       "world_face_center_m": [
         1.25,
         1.6,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         0,
@@ -1252,12 +1292,16 @@
         3.78
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           0,
           -1,
           0
         ],
-        "nominal_face_distance_m": 1.853
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.98
       },
       "instrument_ids": [
         "P03T",
@@ -1298,7 +1342,7 @@
         "world_center_m": [
           1.25,
           1.606,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -1326,7 +1370,7 @@
       "world_face_center_m": [
         3.25,
         1.6,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         0,
@@ -1343,12 +1387,16 @@
         3.78
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           0,
           -1,
           0
         ],
-        "nominal_face_distance_m": 1.853
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.98
       },
       "instrument_ids": [
         "P04T",
@@ -1390,7 +1438,7 @@
         "world_center_m": [
           3.25,
           1.606,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -1418,7 +1466,7 @@
       "world_face_center_m": [
         15.43,
         5.7,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         -1,
@@ -1435,12 +1483,16 @@
         5.7
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           1,
           0,
           0
         ],
-        "nominal_face_distance_m": 1.853
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.98
       },
       "instrument_ids": [
         "V01T",
@@ -1481,7 +1533,7 @@
         "world_center_m": [
           15.424,
           5.7,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -1509,7 +1561,7 @@
       "world_face_center_m": [
         15.43,
         2.4,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         -1,
@@ -1526,12 +1578,16 @@
         2.4
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           1,
           0,
           0
         ],
-        "nominal_face_distance_m": 1.853
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.98
       },
       "instrument_ids": [
         "V02T",
@@ -1573,7 +1629,7 @@
         "world_center_m": [
           15.424,
           2.4,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -1601,7 +1657,7 @@
       "world_face_center_m": [
         15.43,
         -1.0,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         -1,
@@ -1618,12 +1674,16 @@
         -1.0
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           1,
           0,
           0
         ],
-        "nominal_face_distance_m": 1.853
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.98
       },
       "instrument_ids": [
         "V03T",
@@ -1664,7 +1724,7 @@
         "world_center_m": [
           15.424,
           -1.0,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -1692,7 +1752,7 @@
       "world_face_center_m": [
         15.43,
         -4.68,
-        0.5
+        1.28
       ],
       "world_face_normal": [
         -1,
@@ -1709,12 +1769,16 @@
         -4.68
       ],
       "camera": {
+        "mount": "ptz_mast",
         "world_look_direction": [
           1,
           0,
           0
         ],
-        "nominal_face_distance_m": 1.853
+        "lens_forward_offset_m": 0.2,
+        "lens_height_m": 0.58,
+        "pitch_deg": 20.0,
+        "nominal_face_distance_m": 1.98
       },
       "instrument_ids": [
         "V04T",
@@ -1755,7 +1819,7 @@
         "world_center_m": [
           15.424,
           -4.68,
-          0.155
+          0.935
         ],
         "canonical_rectified_px": [
           1680,
@@ -1778,7 +1842,7 @@
       "world_face_center_m": [
         -16.32,
         -7.735,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -1806,7 +1870,7 @@
       "world_face_center_m": [
         -16.32,
         -8.115,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -1833,7 +1897,7 @@
       "world_face_center_m": [
         -16.32,
         -8.495,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -1860,7 +1924,7 @@
       "world_face_center_m": [
         -16.32,
         -8.875,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -1887,7 +1951,7 @@
       "world_face_center_m": [
         -16.32,
         -4.835,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -1915,7 +1979,7 @@
       "world_face_center_m": [
         -16.32,
         -5.215,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -1942,7 +2006,7 @@
       "world_face_center_m": [
         -16.32,
         -5.595,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -1969,7 +2033,7 @@
       "world_face_center_m": [
         -16.32,
         -5.975,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -1996,7 +2060,7 @@
       "world_face_center_m": [
         -16.32,
         -1.935,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -2024,7 +2088,7 @@
       "world_face_center_m": [
         -16.32,
         -2.315,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -2051,7 +2115,7 @@
       "world_face_center_m": [
         -16.32,
         -2.695,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -2078,7 +2142,7 @@
       "world_face_center_m": [
         -16.32,
         -3.075,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -2105,7 +2169,7 @@
       "world_face_center_m": [
         -16.32,
         0.605,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -2133,7 +2197,7 @@
       "world_face_center_m": [
         -16.32,
         0.225,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -2160,7 +2224,7 @@
       "world_face_center_m": [
         -16.32,
         -0.155,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -2187,7 +2251,7 @@
       "world_face_center_m": [
         -16.32,
         -0.535,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -2214,7 +2278,7 @@
       "world_face_center_m": [
         -8.235,
         9.27,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -2242,7 +2306,7 @@
       "world_face_center_m": [
         -8.615,
         9.27,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -2269,7 +2333,7 @@
       "world_face_center_m": [
         -8.995,
         9.27,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -2296,7 +2360,7 @@
       "world_face_center_m": [
         -9.375,
         9.27,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -2323,7 +2387,7 @@
       "world_face_center_m": [
         -5.935,
         9.27,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -2351,7 +2415,7 @@
       "world_face_center_m": [
         -6.315,
         9.27,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -2378,7 +2442,7 @@
       "world_face_center_m": [
         -6.695,
         9.27,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -2405,7 +2469,7 @@
       "world_face_center_m": [
         -7.075,
         9.27,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -2432,7 +2496,7 @@
       "world_face_center_m": [
         -3.335,
         9.27,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -2460,7 +2524,7 @@
       "world_face_center_m": [
         -3.715,
         9.27,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -2487,7 +2551,7 @@
       "world_face_center_m": [
         -4.095,
         9.27,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -2514,7 +2578,7 @@
       "world_face_center_m": [
         -4.475,
         9.27,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -2541,7 +2605,7 @@
       "world_face_center_m": [
         -0.985,
         9.27,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -2569,7 +2633,7 @@
       "world_face_center_m": [
         -1.365,
         9.27,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -2596,7 +2660,7 @@
       "world_face_center_m": [
         -1.745,
         9.27,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -2623,7 +2687,7 @@
       "world_face_center_m": [
         -2.125,
         9.27,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -2650,7 +2714,7 @@
       "world_face_center_m": [
         -3.415,
         1.6,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -2678,7 +2742,7 @@
       "world_face_center_m": [
         -3.035,
         1.6,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -2705,7 +2769,7 @@
       "world_face_center_m": [
         -2.655,
         1.6,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -2732,7 +2796,7 @@
       "world_face_center_m": [
         -2.275,
         1.6,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -2759,7 +2823,7 @@
       "world_face_center_m": [
         -1.415,
         1.6,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -2787,7 +2851,7 @@
       "world_face_center_m": [
         -1.035,
         1.6,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -2814,7 +2878,7 @@
       "world_face_center_m": [
         -0.655,
         1.6,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -2841,7 +2905,7 @@
       "world_face_center_m": [
         -0.275,
         1.6,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -2868,7 +2932,7 @@
       "world_face_center_m": [
         0.685,
         1.6,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -2896,7 +2960,7 @@
       "world_face_center_m": [
         1.065,
         1.6,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -2923,7 +2987,7 @@
       "world_face_center_m": [
         1.445,
         1.6,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -2950,7 +3014,7 @@
       "world_face_center_m": [
         1.825,
         1.6,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -2977,7 +3041,7 @@
       "world_face_center_m": [
         2.685,
         1.6,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -3005,7 +3069,7 @@
       "world_face_center_m": [
         3.065,
         1.6,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -3032,7 +3096,7 @@
       "world_face_center_m": [
         3.445,
         1.6,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -3059,7 +3123,7 @@
       "world_face_center_m": [
         3.825,
         1.6,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -3086,7 +3150,7 @@
       "world_face_center_m": [
         15.43,
         5.135,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -3114,7 +3178,7 @@
       "world_face_center_m": [
         15.43,
         5.515,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -3141,7 +3205,7 @@
       "world_face_center_m": [
         15.43,
         5.895,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -3168,7 +3232,7 @@
       "world_face_center_m": [
         15.43,
         6.275,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -3195,7 +3259,7 @@
       "world_face_center_m": [
         15.43,
         1.835,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -3223,7 +3287,7 @@
       "world_face_center_m": [
         15.43,
         2.215,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -3250,7 +3314,7 @@
       "world_face_center_m": [
         15.43,
         2.595,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -3277,7 +3341,7 @@
       "world_face_center_m": [
         15.43,
         2.975,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -3304,7 +3368,7 @@
       "world_face_center_m": [
         15.43,
         -1.51,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -3332,7 +3396,7 @@
       "world_face_center_m": [
         15.43,
         -1.15,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.15,
@@ -3359,7 +3423,7 @@
       "world_face_center_m": [
         15.43,
         -0.79,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.21,
@@ -3386,7 +3450,7 @@
       "world_face_center_m": [
         15.43,
         -0.425,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -3413,7 +3477,7 @@
       "world_face_center_m": [
         15.43,
         -5.245,
-        0.5
+        1.28
       ],
       "scale": {
         "min": 0,
@@ -3441,7 +3505,7 @@
       "world_face_center_m": [
         15.43,
         -4.865,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         0.185,
@@ -3468,7 +3532,7 @@
       "world_face_center_m": [
         15.43,
         -4.485,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.195,
@@ -3495,7 +3559,7 @@
       "world_face_center_m": [
         15.43,
         -4.105,
-        0.5
+        1.28
       ],
       "panel_uv_m": [
         -0.575,
@@ -3522,7 +3586,7 @@
       "world_face_center_m": [
         -1.36,
         1.6,
-        0.9
+        1.68
       ],
       "scale": {
         "min": 0,
@@ -3540,7 +3604,7 @@
       "world_face_center_m": [
         -0.85,
         1.6,
-        0.9
+        1.68
       ],
       "scale": {
         "min": -100,
@@ -3558,7 +3622,7 @@
       "world_face_center_m": [
         -0.34,
         1.6,
-        0.9
+        1.68
       ]
     },
     {
@@ -3572,7 +3636,7 @@
       "world_face_center_m": [
         3.88,
         1.6,
-        0.89
+        1.67
       ],
       "scale": {
         "min": 0,
@@ -3590,7 +3654,7 @@
       "world_face_center_m": [
         15.43,
         2.4,
-        0.9
+        1.68
       ],
       "scale": {
         "min": 0,
@@ -3608,7 +3672,7 @@
       "world_face_center_m": [
         -3.43,
         9.27,
-        0.9
+        1.68
       ],
       "scale": {
         "min": 0,
@@ -3626,7 +3690,7 @@
       "world_face_center_m": [
         -4.37,
         9.27,
-        0.9
+        1.68
       ],
       "fields": {
         "voltage": "V",
@@ -3644,7 +3708,7 @@
       "world_face_center_m": [
         -16.32,
         -5.85,
-        0.9
+        1.68
       ]
     }
   ],

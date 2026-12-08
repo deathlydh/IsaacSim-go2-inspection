@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import math
 import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 import cv2
@@ -387,6 +389,230 @@ class TestSceneV3AssetsAndUSD(unittest.TestCase):
         self.assertTrue(stage.GetPrimAtPath("/World/Stations/P01/AprilTag"))
         self.assertTrue(stage.GetPrimAtPath("/World/Stations/P01/P01T/NeedlePivot/Needle"))
         self.assertTrue(stage.GetPrimAtPath("/World/Stations/P01/P01G/Reading"))
+
+
+class TestRealismV31LayoutPTZAndLiveController(unittest.TestCase):
+    def test_face_z_128_and_station_xy_invariance(self):
+        import factory_v2_layout as layout
+
+        self.assertAlmostEqual(layout.FACE_Z, 1.28, places=4)
+        self.assertAlmostEqual(layout.PTZ_LENS_HEIGHT_M, 0.58, places=4)
+        self.assertAlmostEqual(layout.PTZ_PITCH_DEG, 20.0, places=4)
+
+        site = json.loads((ROOT / "sites/factory_v2/site.json").read_text(encoding="utf-8"))
+        # Critical invariant: station stops & corridors XY must remain identical for existing Nav2 SLAM map
+        expected_stops = {
+            "R01": [-14.14, -8.3], "R02": [-14.14, -5.4], "R03": [-14.14, -2.5], "R04": [-14.14, 0.04],
+            "E01": [-8.8, 7.12], "E02": [-6.5, 7.12], "E03": [-3.9, 7.12], "E04": [-1.55, 7.12],
+            "P01": [-2.85, 3.78], "P02": [-0.85, 3.78], "P03": [1.25, 3.78], "P04": [3.25, 3.78],
+            "V01": [13.25, 5.7], "V02": [13.25, 2.4], "V03": [13.25, -1.0], "V04": [13.25, -4.68],
+        }
+        for st in site["stations"]:
+            sid = st["id"]
+            self.assertAlmostEqual(st["world_face_center_m"][2], 1.28, places=4)
+            self.assertEqual(site["world_waypoints"][sid], expected_stops[sid])
+            self.assertAlmostEqual(st["nominal_stop_world"]["x"], expected_stops[sid][0], places=4)
+            self.assertAlmostEqual(st["nominal_stop_world"]["y"], expected_stops[sid][1], places=4)
+            self.assertEqual(st["camera"]["mount"], "ptz_mast")
+            self.assertAlmostEqual(st["camera"]["lens_height_m"], 0.58, places=4)
+            self.assertAlmostEqual(st["camera"]["pitch_deg"], 20.0, places=4)
+            # AprilTag world center moved up with FACE_Z=1.28
+            self.assertAlmostEqual(st["apriltag"]["world_center_m"][2], 1.28 - 0.345, places=4)
+
+    def test_ptz_mast_config_and_pitch_math(self):
+        cfg = json.loads((ROOT / "robots/go2_edu.json").read_text(encoding="utf-8"))
+        self.assertIn("camera", cfg)
+        self.assertEqual(cfg["camera"]["default_mount"], "ptz_mast")
+        self.assertAlmostEqual(cfg["camera"]["mounts"]["ptz_mast"]["pitch_deg"], 20.0, places=3)
+        self.assertAlmostEqual(cfg["camera"]["mounts"]["ptz_mast"]["lens_height_nominal_m"], 0.58, places=3)
+        self.assertAlmostEqual(cfg["camera"]["mounts"]["front"]["pitch_deg"], 0.0, places=3)
+
+        pxr_mods = _try_import_pxr()
+        if pxr_mods is None:
+            self.skipTest("OpenUSD pxr not available on current Python path")
+        Usd, UsdGeom, _UsdLux, UsdPhysics, _UsdShade, _UsdSkel = pxr_mods
+        from pxr import Gf
+        import go2_camera
+
+        self.assertIn("front", go2_camera.MOUNT_PRESETS)
+        self.assertIn("ptz_mast", go2_camera.MOUNT_PRESETS)
+        self.assertAlmostEqual(go2_camera.MOUNT_PRESETS["ptz_mast"]["pitch_deg"], 20.0, places=4)
+        self.assertEqual(go2_camera.MOUNT_PRESETS["ptz_mast"]["mount_name"], "ptz_mast")
+
+        # Verify quaternion transforms USD camera axes (-Z forward, +Y up, +X right) into robot base frame
+        q0 = Gf.Quatd(*go2_camera.camera_orientation_wxyz(0.0))
+        self.assertLess((q0.Transform(Gf.Vec3d(0, 0, -1)) - Gf.Vec3d(1, 0, 0)).GetLength(), 1e-6)
+        self.assertLess((q0.Transform(Gf.Vec3d(0, 1, 0)) - Gf.Vec3d(0, 0, 1)).GetLength(), 1e-6)
+        self.assertLess((q0.Transform(Gf.Vec3d(1, 0, 0)) - Gf.Vec3d(0, -1, 0)).GetLength(), 1e-6)
+
+        q20 = Gf.Quatd(*go2_camera.camera_orientation_wxyz(20.0))
+        fwd20 = q20.Transform(Gf.Vec3d(0, 0, -1))
+        up20 = q20.Transform(Gf.Vec3d(0, 1, 0))
+        right20 = q20.Transform(Gf.Vec3d(1, 0, 0))
+        c20, s20 = math.cos(math.radians(20.0)), math.sin(math.radians(20.0))
+        self.assertLess((fwd20 - Gf.Vec3d(c20, 0.0, s20)).GetLength(), 1e-6)
+        self.assertLess((up20 - Gf.Vec3d(-s20, 0.0, c20)).GetLength(), 1e-6)
+        self.assertLess((right20 - Gf.Vec3d(0.0, -1.0, 0.0)).GetLength(), 1e-6)
+
+        # Verify 3D PTZ mast visuals author cleanly with ZERO PhysX colliders and housing strictly behind lens
+        mem_stage = Usd.Stage.CreateInMemory()
+        UsdGeom.Xform.Define(mem_stage, "/World/Robot/base/ptz_mast")
+        vis = go2_camera.build_ptz_mast_visuals(mem_stage, "/World/Robot/base/ptz_mast", pitch_deg=20.0)
+        self.assertTrue(vis and vis.IsValid())
+        for p in Usd.PrimRange(vis):
+            self.assertFalse(p.HasAPI(UsdPhysics.CollisionAPI), f"PTZ mast visual must not have collider: {p.GetPath()}")
+        self.assertTrue(mem_stage.GetPrimAtPath("/World/Robot/base/ptz_mast/Visuals/MastColumn").IsValid())
+        self.assertTrue(mem_stage.GetPrimAtPath("/World/Robot/base/ptz_mast/Visuals/CameraHead/LensGlass").IsValid())
+
+    def test_snippet_builders_are_valid_python(self):
+        from tools.isaac.live_scene_controller import (
+            build_apply_readings_snippet,
+            build_worker_patrol_snippet,
+        )
+
+        s1 = build_apply_readings_snippet({"P01T": 72.5, "P01G": 14.2}, defects={"P01H": "glare"})
+        ast.parse(s1)
+        self.assertIn("apply_readings_live", s1)
+        self.assertIn("P01T", s1)
+
+        for action in ("start", "stop", "status"):
+            s2 = build_worker_patrol_snippet(action, loop=True, hold_s=10.5, park=True)
+            ast.parse(s2)
+            self.assertIn("live_scene_controller", s2)
+
+        with self.assertRaises(ValueError):
+            build_worker_patrol_snippet("invalid_action")
+
+    def test_live_scene_controller_readings_and_worker_offline(self):
+        pxr_mods = _try_import_pxr()
+        if pxr_mods is None:
+            self.skipTest("OpenUSD pxr not available on current Python path")
+        Usd, UsdGeom, _UsdLux, _UsdPhysics, UsdShade, UsdSkel = pxr_mods
+
+        from tools.isaac.live_scene_controller import (
+            WorkerPatrolController,
+            apply_readings_to_stage,
+            temperature_to_needle_rotate_x_deg,
+        )
+
+        stage = Usd.Stage.Open(str(ROOT / "scenes/factory_v2.usda"))
+        self.assertIsNotNone(stage)
+
+        # 1. Test apply_readings_to_stage across all 64 instruments + cache-busting nonce cleanup + defects
+        sim = InstrumentSimulator(seed=77, mode="mixed", run_index=0)
+        truth = TruthProvider(sim).get_all_truth()
+        readings = {k: float(v["value"]) for k, v in truth.items()}
+        readings["BAD99"] = 12.3
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            res1 = apply_readings_to_stage(stage, readings, defects={"R01G": "glare", "E02T": "missing"}, live_tex_dir=tmpdir)
+            self.assertTrue(res1["ok"])
+            self.assertEqual(res1["updated_analog"], 16)
+            self.assertEqual(res1["updated_digital"], 48)
+            self.assertEqual(res1["missing"], ["BAD99"])
+            self.assertEqual(Path(res1["tex_dir"]).resolve(), Path(tmpdir).resolve())
+
+            # Verify NeedlePivot rotation matches P01T reading
+            pivot = UsdGeom.Xform(stage.GetPrimAtPath("/World/Stations/P01/P01T/NeedlePivot"))
+            rot_ops = [op for op in pivot.GetOrderedXformOps() if op.GetOpType() == UsdGeom.XformOp.TypeRotateX]
+            self.assertTrue(rot_ops)
+            self.assertAlmostEqual(
+                float(rot_ops[0].Get()),
+                temperature_to_needle_rotate_x_deg(readings["P01T"]),
+                places=3,
+            )
+
+            # Verify missing defect hid E02T needle
+            e02_needle = UsdGeom.Imageable(stage.GetPrimAtPath("/World/Stations/E02/E02T/NeedlePivot/Needle"))
+            self.assertEqual(e02_needle.ComputeVisibility(), UsdGeom.Tokens.invisible)
+
+            # Verify digital screen live material bound with cache-busted PNG on disk
+            p01g_reading = stage.GetPrimAtPath("/World/Stations/P01/P01G/Reading")
+            bound_mat = UsdShade.MaterialBindingAPI(p01g_reading).ComputeBoundMaterial()[0]
+            self.assertEqual(str(bound_mat.GetPath()), "/World/Materials/Live_P01G")
+            albedo = UsdShade.Shader(stage.GetPrimAtPath("/World/Materials/Live_P01G/AlbedoTex"))
+            file1 = albedo.GetInput("file").Get().path
+            self.assertTrue(Path(file1).is_file())
+            self.assertIn("P01G_", Path(file1).name)
+
+            # Second update must produce a NEW nonce filename and delete the old one, and restore E02T needle
+            readings["P01G"] = 28.4
+            res2 = apply_readings_to_stage(stage, {"P01G": 28.4, "E02T": 55.0}, defects=None, live_tex_dir=tmpdir)
+            self.assertTrue(res2["ok"])
+            self.assertEqual(res2["updated_analog"], 1)
+            self.assertEqual(res2["updated_digital"], 1)
+            file2 = albedo.GetInput("file").Get().path
+            self.assertNotEqual(file1, file2)
+            self.assertTrue(Path(file2).is_file())
+            self.assertFalse(Path(file1).exists())
+            self.assertEqual(e02_needle.ComputeVisibility(), UsdGeom.Tokens.inherited)
+
+        # 2. Test WorkerPatrolController offline stepping through Walk -> Idle hold -> Walk -> return -> park
+        ctrl = WorkerPatrolController()
+        st0 = ctrl.start(stage=stage, loop=True, hold_s=10.5, speed_mps=0.85, attach_kit_stream=False)
+        self.assertTrue(st0["ok"] and st0["running"])
+        self.assertEqual(st0["phase"], "walk_in")
+        self.assertEqual(st0["clip"], "Walk")
+        self.assertAlmostEqual(st0["position"][1], 5.15, places=2)
+
+        live_anim = UsdSkel.Animation(stage.GetPrimAtPath(f"{WORKER_PRIM_PATH}/Animations/LivePose"))
+        self.assertTrue(live_anim.GetPrim().IsValid())
+        skel_prim = stage.GetPrimAtPath(f"{WORKER_PRIM_PATH}/{SKELETON_REL_PATH}")
+        self.assertEqual(
+            [str(p) for p in UsdSkel.BindingAPI(skel_prim).GetAnimationSourceRel().GetTargets()],
+            [f"{WORKER_PRIM_PATH}/Animations/LivePose"],
+        )
+        rots_t0 = list(live_anim.GetRotationsAttr().Get())
+
+        # Step 0.5 s during Walk -> position advances south AND skeletal joint rotations genuinely animate!
+        st_walk = ctrl.step_stage(stage, 0.25)
+        st_walk = ctrl.step_stage(stage, 0.25)
+        self.assertEqual(st_walk["phase"], "walk_in")
+        self.assertEqual(st_walk["clip"], "Walk")
+        self.assertLess(st_walk["position"][1], 5.0)
+        rots_t1 = list(live_anim.GetRotationsAttr().Get())
+        self.assertTrue(
+            any(abs(a.GetReal() - b.GetReal()) > 1e-3 for a, b in zip(rots_t0, rots_t1)),
+            "Walk SkelAnimation joints did not animate between frames",
+        )
+
+        # Advance into corridor hold (t_in ~ 1.61 s -> step +2.0 s)
+        for _ in range(10):
+            st_hold = ctrl.step_stage(stage, 0.20)
+        self.assertEqual(st_hold["phase"], "hold")
+        self.assertEqual(st_hold["clip"], "Idle")
+        self.assertAlmostEqual(st_hold["position"][1], CROSSING_Y_BLOCK, places=2)
+
+        # Advance past hold into walk_out, then walk_return
+        for _ in range(55):
+            st_out = ctrl.step_stage(stage, 0.20)
+        self.assertIn(st_out["phase"], ("walk_out", "walk_return"))
+        self.assertEqual(st_out["clip"], "Walk")
+
+        # Stop & park cleanly
+        st_stop = ctrl.stop(park=True, stage=stage)
+        self.assertTrue(st_stop["ok"] and not st_stop["running"])
+        self.assertEqual(st_stop["phase"], "parked")
+        self.assertEqual(st_stop["clip"], "Idle")
+        self.assertEqual(st_stop["position"], [5.0, 7.6, 0.0])
+        # Session LivePose override removed and skeleton cleanly restored to Idle
+        self.assertEqual(
+            [str(p) for p in UsdSkel.BindingAPI(skel_prim).GetAnimationSourceRel().GetTargets()],
+            [f"{WORKER_PRIM_PATH}/Animations/Idle"],
+        )
+
+    def test_raised_layout_and_zero_overlap_offline(self):
+        pxr_mods = _try_import_pxr()
+        if pxr_mods is None:
+            self.skipTest("OpenUSD pxr not available on current Python path")
+        import check_factory_v2 as cf
+
+        stage, profile = cf.check_scene(ROOT, "factory_v2")
+        cf.route_checks(stage, profile)
+        cf.check_corner_and_markings(stage)
+        cf.check_instruments(stage, profile, False)
+        cf.check_humanoid_and_dock(stage, profile)
+        cf.check_raised_layout_and_no_overlap(stage, profile)
 
 
 if __name__ == "__main__":

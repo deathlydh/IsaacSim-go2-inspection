@@ -37,7 +37,7 @@ async def run(name, **settings):
 
 
 await run("start_go2.py", scene_path=str(scene), camera=True, camera_window=True,
-          policy="robot_lab", speed=.5, autoplay=False)
+          camera_mount="ptz_mast", policy="robot_lab", speed=.5, autoplay=False)
 stage = omni.usd.get_context().get_stage()
 with Usd.EditContext(stage, stage.GetSessionLayer()):
     robot = stage.GetPrimAtPath("/World/Robot")

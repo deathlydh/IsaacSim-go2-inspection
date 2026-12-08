@@ -15,7 +15,8 @@ if str(ROOT) not in sys.path:
 
 from factory_v2_extras import mount_instruments, show_indications
 from factory_v2_hall import air_systems, architecture, electrical, frame, receiving, sign, third_party, water
-from factory_v2_layout import (FACE_Z, INSTRUMENT_TYPES, PANEL, POINTS, ROUTES, SPAWN,
+from factory_v2_layout import (FACE_Z, INSTRUMENT_TYPES, PANEL, POINTS, PTZ_LENS_FORWARD_M,
+                               PTZ_LENS_HEIGHT_M, PTZ_PITCH_DEG, ROUTES, SPAWN,
                                STATIONS, evaluation, profile)
 from humanoid_actor import (CROSSING_X, CROSSING_Y_END, CROSSING_Y_START,
                             LIDAR_COLLIDER_Z_MAX, LIDAR_COLLIDER_Z_MIN,
@@ -391,16 +392,31 @@ class Scene:
             key = "Stations/" + s.id
             frame(self, key, (*s.face, FACE_Z), s.yaw)
             depth, width, height = PANEL
-            # Metallic backboard with crisp perimeter frame, legs, feet, busbar & cable conduits
+            # Metallic backboard with crisp perimeter frame, tall steel stand to floor, cross-brace & cable conduit
             self.box(key + "/Backboard", (.121, 0, .02), (.038, width, height), "panel", True, tile_m=0.8)
             self.box(key + "/TrimTop", (.099, 0, .488), (.014, width + .012, .024), "steel")
             self.box(key + "/TrimBot", (.099, 0, -.448), (.014, width + .012, .024), "steel")
+            leg_top_world = FACE_Z - .445
+            leg_bot_world = .04
+            leg_h = leg_top_world - leg_bot_world
+            leg_center_z = 0.5 * (leg_top_world + leg_bot_world) - FACE_Z
             for i, side in enumerate((-.64, .64)):
-                self.box(f"{key}/Leg{i}", (.175, side, -.20), (.088, .081, .60), "dark", True)
-                self.box(f"{key}/Foot{i}", (.17, side, -.48), (.20, .23, .04), "steel")
-            self.box(key + "/Busbar", (.198, 0, -.25), (.045, 1.52, .06), "dark")
-            # Horizontal cable conduit behind instruments
-            self.cylinder(key + "/CableConduit", (.112, 0, -.245), "Y", .016, 1.48, "dark", segments=24)
+                self.box(f"{key}/Leg{i}", (.100, side, leg_center_z), (.056, .080, leg_h), "dark", True)
+                self.box(f"{key}/Foot{i}", (.100, side, -FACE_Z + .02), (.16, .22, .04), "steel")
+                self.box(f"{key}/Gusset{i}", (.100, side, -FACE_Z + .07), (.095, .095, .06), "steel")
+            self.box(key + "/CrossBrace", (.100, 0, .42 - FACE_Z), (.042, 1.22, .055), "dark")
+            self.box(key + "/Busbar", (.122, 0, -.485), (.036, 1.48, .055), "dark")
+            # Horizontal cable conduit behind instruments + vertical armored conduit & gland into floor
+            self.cylinder(key + "/CableConduit", (.094, 0, -.245), "Y", .015, 1.48, "dark", segments=24)
+            conduit_top = -.245
+            conduit_bot = -FACE_Z + .03
+            conduit_len = conduit_top - conduit_bot
+            self.cylinder(key + "/FloorConduit", (.100, -.50, 0.5 * (conduit_top + conduit_bot)),
+                          "Z", .018, conduit_len, "steel", segments=24)
+            self.cylinder(key + "/FloorGland", (.100, -.50, -FACE_Z + .055), "Z", .028, .050, "brass", segments=6)
+            self.cylinder(key + "/FloorFlange", (.100, -.50, -FACE_Z + .016), "Z", .048, .032, "dark", segments=24)
+            for c_idx, z_clamp in enumerate((.42 - FACE_Z, -.485)):
+                self.box(f"{key}/ConduitClamp{c_idx}", (.100, -.50, z_clamp), (.048, .052, .035), "dark")
 
             if not equipped:
                 self.box(key + "/Blank", (.092, 0, 0), (.025, 1.50, .45), "dark")
@@ -425,7 +441,7 @@ class Scene:
                 # Cable drop from instrument gland into panel conduit
                 self.cylinder(f"{key}/{ident}/CableDrop", (.080, side, -.215), "Z", .008, .08, "rubber", segments=16)
 
-            mount_instruments(self, s.id)
+            mount_instruments(self, s.id, face_z=FACE_Z)
 
         if equipped:
             self.variant("indication", ("normal", "deviation"), self.indications)
@@ -497,21 +513,22 @@ class Scene:
             for s in STATIONS:
                 key = f"Fixtures/Bench{s.id}"
                 frame(self, key, (*s.face, 0), s.yaw)
-                self.box(key + "/Mount", (.133, .69, .825), (.12, .16, .13), "steel")
-                self.box(key + "/Upright", (.18, .69, 1.14), (.072, .072, .68), "steel")
-                self.box(key + "/Arm", (-.117, .69, 1.475), (.65, .062, .072), "dark")
-                self.box(key + "/CrossMember", (-.39, 0, 1.48), (.075, 1.44, .05), "steel")
+                for i, side in enumerate((-.80, .80)):
+                    self.box(f"{key}/Mount{i}", (.116, side, 1.74), (.048, .072, .095), "steel")
+                    self.box(f"{key}/Upright{i}", (.116, side, 1.965), (.048, .048, .44), "steel")
+                    self.box(f"{key}/Arm{i}", (-.142, side, 2.165), (.564, .048, .052), "dark")
+                self.box(key + "/CrossMember", (-.40, 0, 2.170), (.068, 1.65, .046), "steel")
                 for i, side in enumerate((-.52, .52)):
-                    self.box(f"{key}/Clamp{i}", (-.39, side, 1.445), (.09, .07, .075), "steel")
-                    self.cylinder(f"{key}/Bolt{i}", (-.39, side, 1.516), "Z", .019, .014, "dark", segments=16)
+                    self.box(f"{key}/Clamp{i}", (-.40, side, 2.135), (.085, .065, .070), "steel")
+                    self.cylinder(f"{key}/Bolt{i}", (-.40, side, 2.202), "Z", .018, .014, "dark", segments=16)
                 lamp = UsdGeom.Xform.Define(self.stage, "/World/" + key + "/Lamp")
                 lamp_transform = UsdGeom.XformCommonAPI(lamp)
-                lamp_transform.SetTranslate((-.39, 0, 1.41))
-                lamp_transform.SetRotate((0, -24, 0))
-                self.box(key + "/Lamp/Housing", (0, 0, 0), (.22, 1.39, .078), "steel")
-                self.box(key + "/Lamp/Diffuser", (0, 0, -.043), (.166, 1.29, .019), "diffuser")
-                self.cylinder(key + "/SupplyCable", (.225, .69, 1.17), "Z", .012, .62, "rubber", segments=20)
-                self.cylinder(key + "/ArmCable", (-.09, .69, 1.526), "X", .012, .63, "rubber", segments=20)
+                lamp_transform.SetTranslate((-.40, 0, 2.10))
+                lamp_transform.SetRotate((0, -26, 0))
+                self.box(key + "/Lamp/Housing", (0, 0, 0), (.20, 1.39, .072), "steel")
+                self.box(key + "/Lamp/Diffuser", (0, 0, -.040), (.156, 1.29, .016), "diffuser")
+                self.cylinder(key + "/SupplyCable", (.116, -.74, 1.96), "Z", .010, .42, "rubber", segments=20)
+                self.cylinder(key + "/ArmCable", (-.12, -.74, 2.205), "X", .010, .54, "rubber", segments=20)
         self.variant("lighting", ("normal", "challenging"), self.lighting)
 
     def lighting(self, option):
@@ -567,29 +584,33 @@ class Scene:
             light.CreateWidthAttr(.14)
             light.CreateHeightAttr(1.24)
             light.CreateNormalizeAttr(True)
-            light.CreateIntensityAttr(840 if normal else 310)
+            light.CreateIntensityAttr(640 if normal else 260)
             api = UsdLux.LightAPI(light.GetPrim())
-            api.CreateSpecularAttr(.08)
+            api.CreateSpecularAttr(.05)
             shaping = UsdLux.ShapingAPI.Apply(light.GetPrim())
-            shaping.CreateShapingConeAngleAttr(63)
-            shaping.CreateShapingConeSoftnessAttr(.55)
+            shaping.CreateShapingConeAngleAttr(65)
+            shaping.CreateShapingConeSoftnessAttr(.60)
             if not normal:
                 light.CreateColorAttr((1, .75, .47))
             transform = UsdGeom.XformCommonAPI(light)
-            transform.SetTranslate((*s.world(-.367), 1.357))
-            transform.SetRotate((0, -24, s.yaw))
+            transform.SetTranslate((*s.world(-.38), 2.045))
+            transform.SetRotate((0, -26, s.yaw))
 
     def review(self):
+        p01 = next(s for s in STATIONS if s.id == "P01")
+        p01_dist = p01.standoff - PTZ_LENS_FORWARD_M
+        p01_eye_xy = p01.world(-p01_dist)
+        p01_target_z = round(PTZ_LENS_HEIGHT_M + p01_dist * math.tan(math.radians(PTZ_PITCH_DEG)), 4)
         self.camera("Plan", (0, 0, 4.91), (0, 0, 0), span=41.1)
-        self.camera("Overview", (-13.5, 2.2, 5.10), (4.5, -.5, 1.2), 15)
-        self.camera("Receiving", (-11.9, -7.72, .45), (-12.4, .5, 1.05), 21)
-        self.camera("Dock", (-13.3, -4.15, .51), (-12, -10.43, 1.58), 17)
-        self.camera("Electrical", (-6.5, 4.10, .46), (-6.45, 9.2, 1.15), 22)
-        self.camera("Water", (-6.35, 3.48, .47), (1.25, .82, 1.47), 18)
-        self.camera("StationDetail", (-2.85, 3.153, .35), (-2.85, 1.6, .35), 14.15)
-        self.camera("Air", (12.5, -.55, .46), (15.50, 3.4, 1.52), 17)
-        self.camera("Split", (-7.85, 1.95, .46), (.0, 2.75, .84), 19)
-        self.camera("Bypass", (8.0, -4.50, .46), (-3.0, -3.55, .94), 17)
+        self.camera("Overview", (-13.5, 2.2, 5.10), (4.5, -.5, 1.35), 15)
+        self.camera("Receiving", (-11.9, -7.72, PTZ_LENS_HEIGHT_M), (-12.4, .5, 1.35), 21)
+        self.camera("Dock", (-13.3, -4.15, .58), (-12, -10.43, 1.58), 17)
+        self.camera("Electrical", (-6.5, 4.10, PTZ_LENS_HEIGHT_M), (-6.45, 9.2, 1.45), 22)
+        self.camera("Water", (-6.35, 3.48, PTZ_LENS_HEIGHT_M), (1.25, .82, 1.55), 18)
+        self.camera("StationDetail", (*p01_eye_xy, PTZ_LENS_HEIGHT_M), (*p01.face, p01_target_z), 14.15)
+        self.camera("Air", (12.5, -.55, PTZ_LENS_HEIGHT_M), (15.50, 3.4, 1.65), 17)
+        self.camera("Split", (-7.85, 1.95, PTZ_LENS_HEIGHT_M), (.0, 2.75, 1.05), 19)
+        self.camera("Bypass", (8.0, -4.50, PTZ_LENS_HEIGHT_M), (-3.0, -3.55, 1.05), 17)
 
 
 def enrich_profile(data: dict) -> dict:
