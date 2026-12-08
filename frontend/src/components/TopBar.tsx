@@ -36,6 +36,7 @@ export const TopBar: React.FC = () => {
   } = useApp();
 
   const [probingIsaac, setProbingIsaac] = useState(false);
+  const [launchingIsaac, setLaunchingIsaac] = useState(false);
   const [togglingRos, setTogglingRos] = useState(false);
   const [switchingMode, setSwitchingMode] = useState(false);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
@@ -51,28 +52,95 @@ export const TopBar: React.FC = () => {
       (systemStatus.ros2_nav2.message?.toLowerCase().includes('картир') ? 'mapping' : 'navigation')
     : null;
 
-  const handleProbeIsaac = async () => {
-    setProbingIsaac(true);
+  const isaacConnected = systemStatus.isaac_sim.connected;
+  const isaacLaunching = !isaacConnected && (Boolean(systemStatus.isaac_sim.launching) || launchingIsaac);
+  const isIsaacMode = systemStatus.active_mode === 'isaac';
+
+  const handleIsaacButtonClick = async () => {
+    if (isaacConnected) {
+      if (!isIsaacMode) {
+        setSwitchingMode(true);
+        try {
+          const res = await api.setSystemMode('isaac');
+          await refreshStatus();
+          pushToast({
+            type: 'success',
+            title: 'Переключено в режим Isaac Sim 6.1 (3D)',
+            detail:
+              res.message ||
+              'Подключено к живому Isaac Sim 6.1 (прямая походка robot_lab + живая 3D PTZ-камера).',
+          });
+        } catch (err) {
+          pushToast({
+            type: 'error',
+            title: 'Не удалось переключить режим на Isaac Sim',
+            detail: err instanceof Error ? err.message : 'Нет ответа от сервера',
+          });
+        } finally {
+          setSwitchingMode(false);
+        }
+        return;
+      }
+
+      setProbingIsaac(true);
+      try {
+        const res = await api.probeIsaacSim();
+        await refreshStatus();
+        pushToast({
+          type: res.connected ? 'success' : 'warning',
+          title: res.connected ? 'Isaac Sim 6.1 подключён' : 'Isaac Sim 6.1 недоступен',
+          detail:
+            res.message ||
+            (res.connected
+              ? `Порт ${res.port ?? 8227} отвечает. Живая 3D-сцена активна.`
+              : `Порт ${systemStatus.isaac_sim.port} не отвечает.`),
+        });
+      } catch (err) {
+        pushToast({
+          type: 'error',
+          title: 'Ошибка проверки Isaac Sim',
+          detail: err instanceof Error ? err.message : 'Нет ответа от сервера',
+        });
+      } finally {
+        setProbingIsaac(false);
+      }
+      return;
+    }
+
+    // Isaac Sim is offline -> 1-click launch!
+    setLaunchingIsaac(true);
     try {
-      const res = await api.probeIsaacSim();
+      const res = await api.launchIsaacSim();
       await refreshStatus();
-      pushToast({
-        type: res.connected ? 'success' : 'warning',
-        title: res.connected ? 'Isaac Sim подключён' : 'Isaac Sim не обнаружен',
-        detail:
-          res.message ||
-          (res.connected
-            ? `Порт ${res.port ?? 8227} отвечает. Готово к переключению режима.`
-            : `Порт ${systemStatus.isaac_sim.port} не отвечает. Доступен автономный стенд.`),
-      });
+      if (res.already_running) {
+        const sw = await api.setSystemMode('isaac');
+        await refreshStatus();
+        pushToast({
+          type: 'success',
+          title: 'Isaac Sim 6.1 уже запущен — подключено',
+          detail: sw.message || res.message,
+        });
+      } else if (res.ok) {
+        pushToast({
+          type: 'info',
+          title: 'Запускается Isaac Sim 3D…',
+          detail: `${res.message} Автоматическое переключение произойдёт после готовности сцены.`,
+        });
+      } else {
+        pushToast({
+          type: 'warning',
+          title: 'Не удалось запустить Isaac Sim 6.1',
+          detail: res.message,
+        });
+      }
     } catch (err) {
       pushToast({
         type: 'error',
-        title: 'Ошибка проверки Isaac Sim',
+        title: 'Ошибка запуска Isaac Sim 6.1',
         detail: err instanceof Error ? err.message : 'Нет ответа от сервера',
       });
     } finally {
-      setProbingIsaac(false);
+      setLaunchingIsaac(false);
     }
   };
 
@@ -107,12 +175,12 @@ export const TopBar: React.FC = () => {
     if (mode === systemStatus.active_mode) return;
     setSwitchingMode(true);
     try {
-      await api.setSystemMode(mode);
+      const res = await api.setSystemMode(mode);
       await refreshStatus();
       pushToast({
         type: 'success',
         title: `Режим изменён: ${ADAPTER_MODE_META[mode].ru}`,
-        detail: ADAPTER_MODE_META[mode].desc,
+        detail: res.message || ADAPTER_MODE_META[mode].desc,
       });
     } catch (err) {
       pushToast({
@@ -213,30 +281,46 @@ export const TopBar: React.FC = () => {
           </span>
         </div>
 
-        {/* Isaac Sim clickable probe */}
+        {/* Isaac Sim live status / 1-click launch / instant mode switch */}
         <button
           type="button"
-          onClick={handleProbeIsaac}
-          disabled={probingIsaac}
-          title="Нажмите для проверки подключения к NVIDIA Isaac Sim (порт 8227)"
-          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs font-medium transition-colors ${
-            systemStatus.isaac_sim.connected
-              ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-200 hover:bg-emerald-500/20'
-              : 'bg-slate-800/80 border-slate-700/80 text-slate-300 hover:border-cyan-500/40 hover:text-cyan-200'
+          onClick={handleIsaacButtonClick}
+          disabled={probingIsaac || switchingMode || isaacLaunching}
+          title={
+            isaacConnected
+              ? isIsaacMode
+                ? `NVIDIA Isaac Sim 6.1 (порт ${systemStatus.isaac_sim.port}) подключён и активен. Нажмите для проверки связи.`
+                : `NVIDIA Isaac Sim 6.1 онлайн (порт ${systemStatus.isaac_sim.port}). Нажмите для мгновенного переключения в 3D-режим.`
+              : isaacLaunching
+                ? 'Запускается NVIDIA Isaac Sim 6.1 (Factory V2). Переключение произойдёт автоматически после готовности.'
+                : 'Isaac Sim 6.1 не запущен — нажмите, чтобы запустить Factory V2 в 1 клик'
+          }
+          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs font-medium whitespace-nowrap transition-colors ${
+            isaacConnected
+              ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/25'
+              : isaacLaunching
+                ? 'bg-cyan-500/15 border-cyan-400/45 text-cyan-200'
+                : 'bg-slate-800/80 border-slate-700/80 text-slate-300 hover:border-emerald-400/50 hover:text-emerald-200 hover:bg-emerald-500/10'
           }`}
         >
-          {probingIsaac ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-400" />
+          {probingIsaac || isaacLaunching ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-300 shrink-0" />
           ) : (
-            <Box className="w-3.5 h-3.5" />
+            <Box className="w-3.5 h-3.5 shrink-0" />
           )}
-          <span className="hidden lg:inline">Isaac Sim</span>
-          <span className="lg:hidden">Isaac</span>
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${
-              systemStatus.isaac_sim.connected ? 'bg-emerald-400' : 'bg-slate-500'
-            }`}
-          />
+          {isaacLaunching ? (
+            <span>Запускается Isaac Sim 3D…</span>
+          ) : (
+            <>
+              <span className="hidden lg:inline">Isaac Sim</span>
+              <span className="lg:hidden">Isaac</span>
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isaacConnected ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
+                }`}
+              />
+            </>
+          )}
         </button>
 
         {/* ROS 2 Nav2 clickable start/stop */}
@@ -330,15 +414,30 @@ export const TopBar: React.FC = () => {
                           : 'hover:bg-slate-800/80 border border-transparent'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-slate-100">
                           {meta.ru}
                         </span>
-                        {active && (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-cyan-500/25 text-cyan-200">
-                            Активен
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1">
+                          {mode === 'isaac' && (
+                            <span
+                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                                isaacConnected
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : isaacLaunching
+                                    ? 'bg-cyan-500/20 text-cyan-200'
+                                    : 'bg-slate-800 text-slate-400'
+                              }`}
+                            >
+                              {isaacConnected ? 'Онлайн' : isaacLaunching ? 'Запуск…' : 'Офлайн'}
+                            </span>
+                          )}
+                          {active && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-cyan-500/25 text-cyan-200">
+                              Активен
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
                         {meta.desc}

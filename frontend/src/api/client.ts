@@ -4,6 +4,7 @@ import type {
   FactoryMapData,
   InspectionReport,
   InstrumentHistoryData,
+  IsaacLaunchResponse,
   IsaacLiveStatus,
   IsaacSyncResponse,
   IsaacWorkerResponse,
@@ -133,12 +134,22 @@ export const api = {
     return normalized;
   },
 
-  async setSystemMode(mode: AdapterMode): Promise<SystemStatus> {
-    const raw = await requestJson<unknown>('/system/mode', {
+  async setSystemMode(
+    mode: AdapterMode
+  ): Promise<SystemStatus & { ok?: boolean; message?: string }> {
+    const raw = await requestJson<Record<string, unknown>>('/system/mode', {
       method: 'POST',
       body: JSON.stringify({ mode }),
     });
-    return normalizeSystemStatus(raw);
+    return {
+      ...normalizeSystemStatus(raw),
+      ok: typeof raw?.ok === 'boolean' ? raw.ok : true,
+      message: typeof raw?.message === 'string' ? raw.message : undefined,
+    };
+  },
+
+  async launchIsaacSim(): Promise<IsaacLaunchResponse> {
+    return requestJson<IsaacLaunchResponse>('/system/isaac/launch', { method: 'POST' });
   },
 
   async probeIsaacSim(): Promise<{ connected: boolean; message?: string; host?: string; port?: number }> {

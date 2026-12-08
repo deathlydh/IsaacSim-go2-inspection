@@ -25,7 +25,20 @@ import type {
 const INITIAL_STATUS: SystemStatus = {
   backend: { ok: false, version: '3.0.0' },
   cv: { ok: true, engine: 'apriltag_opencv', avg_ms: 24.0 },
-  isaac_sim: { connected: false, host: '127.0.0.1', port: 8227, scene: 'factory_v2' },
+  isaac_sim: {
+    connected: false,
+    ready: false,
+    playing: false,
+    launching: false,
+    direct_walk_ready: false,
+    camera_http_port: 8765,
+    walk_status: 'idle',
+    user_pinned_mock: false,
+    auto_switched: false,
+    host: '127.0.0.1',
+    port: 8227,
+    scene: 'factory_v2',
+  },
   ros2_nav2: { wsl_available: false, relay_running: false, nav2_running: false, domain_wsl: 45 },
   active_mode: 'mock',
   robot_connected: true,
@@ -157,6 +170,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const lastCompletedRef = useRef<number>(-1);
   const lastStateRef = useRef<string>('idle');
+  const prevModeRef = useRef<string>('mock');
+  const statusLoadedRef = useRef<boolean>(false);
 
   const parsedSeed = useMemo<number | null>(() => {
     const trimmed = seedInput.trim();
@@ -212,6 +227,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshStatus = useCallback(async () => {
     try {
       const st = await api.getSystemStatus();
+      if (
+        statusLoadedRef.current &&
+        prevModeRef.current === 'mock' &&
+        st.active_mode === 'isaac' &&
+        st.isaac_sim.auto_switched
+      ) {
+        pushToast({
+          type: 'success',
+          title: 'Автоподключение к Isaac Sim 6.1 (3D)',
+          detail: 'Сцена Factory V2 готова — активированы прямая 3D-походка и PTZ-камера.',
+        });
+      }
+      prevModeRef.current = st.active_mode;
+      statusLoadedRef.current = true;
       setSystemStatus(st);
     } catch {
       setSystemStatus((prev) => ({
@@ -219,7 +248,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         backend: { ...prev.backend, ok: false },
       }));
     }
-  }, []);
+  }, [pushToast]);
 
   const refreshStations = useCallback(async () => {
     try {

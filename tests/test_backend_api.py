@@ -52,6 +52,7 @@ class TestBackendAPIAndDatabase(unittest.TestCase):
             outbox_path=cls.outbox_path,
             adapter=cls.adapter,
             seed_historical=True,
+            auto_monitor_interval_s=0.0,
         )
         cls.client_cm = TestClient(cls.app)
         cls.client = cls.client_cm.__enter__()
@@ -837,6 +838,413 @@ class TestBackendAPIAndDatabase(unittest.TestCase):
             sys_mgr.active_mode = orig_mode
             sys_mgr._kit_client = orig_kit
             mm.reset_demo_faults(silent=True)
+
+    def test_15_isaac_launch_endpoint_already_running_and_spawning(self) -> None:
+        sys_mgr = self.app.state.services["system_manager"]
+        orig_port = sys_mgr.isaac_port
+        try:
+            sys_mgr.isaac_port = 8227
+            # 1. Already running path (mocked probe=True, never touches real 8227)
+            with (
+                patch.object(
+                    sys_mgr,
+                    "probe_isaac_sim",
+                    return_value={"connected": True, "host": "127.0.0.1", "port": 8227, "scene": "factory_v2"},
+                ),
+                patch("backend.system_manager.subprocess.Popen") as m_popen,
+            ):
+                r_up = self.client.post("/api/v1/system/isaac/launch")
+            self.assertEqual(r_up.status_code, 200)
+            body_up = r_up.json()
+            self.assertTrue(body_up["ok"])
+            self.assertTrue(body_up["already_running"])
+            self.assertFalse(body_up["launching"])
+            self.assertEqual(body_up["message"], "Isaac Sim 6.1 (8227) уже запущен")
+            m_popen.assert_not_called()
+
+            # 2. Launching path (mocked probe=False + mocked Popen)
+            sys_mgr._isaac_connected = False
+            sys_mgr._isaac_launching = False
+            sys_mgr._isaac_launch_started_ts = 0.0
+            with (
+                patch.object(
+                    sys_mgr,
+                    "probe_isaac_sim",
+                    return_value={"connected": False, "host": "127.0.0.1", "port": 8227, "scene": "factory_v2"},
+                ),
+                patch("backend.system_manager.subprocess.Popen") as m_popen,
+            ):
+                r_launch = self.client.post("/api/v1/system/isaac/launch")
+                self.assertEqual(r_launch.status_code, 200)
+                body_l = r_launch.json()
+                self.assertTrue(body_l["ok"])
+                self.assertFalse(body_l["already_running"])
+                self.assertTrue(body_l["launching"])
+                self.assertIn("Запускается NVIDIA Isaac Sim 6.1", body_l["message"])
+                self.assertEqual(m_popen.call_count, 1)
+                spawn_cmd = m_popen.call_args.args[0]
+                self.assertTrue(any("start_factory_v2.bat" in str(part) for part in spawn_cmd))
+                expected_flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+                self.assertEqual(m_popen.call_args.kwargs.get("creationflags"), expected_flags)
+
+                st = self.client.get("/api/v1/system/status").json()
+                self.assertTrue(st["isaac_sim"]["launching"])
+
+                # Second launch call while already launching must NOT spawn a duplicate process
+                r_dup = self.client.post("/api/v1/system/isaac/launch")
+                self.assertEqual(r_dup.status_code, 200)
+                self.assertTrue(r_dup.json()["launching"])
+                self.assertEqual(m_popen.call_count, 1)
+        finally:
+            sys_mgr.isaac_port = orig_port
+            sys_mgr._isaac_launching = False
+            sys_mgr._isaac_launch_started_ts = 0.0
+            sys_mgr._isaac_connected = False
+
+    def test_16_background_monitor_auto_switch_pin_mission_guard_and_offline(self) -> None:
+        from adapters.base import RobotPose, RobotTelemetry
+        from backend.system_manager import SystemManager
+        from mission.manager import MissionManager
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db = DataService(db_path=root / "mon.db", media_dir=root / "media")
+            mock_ad = MockGo2Adapter(time_scale=0.0, cruise_speed_mps=8.0)
+            mm = MissionManager(data_service=db, adapter=mock_ad)
+            sys_mgr = SystemManager(
+                db=db,
+                mission_manager=mm,
+                mock_adapter=mock_ad,
+                auto_monitor_interval_s=0.0,
+            )
+
+            class _FakeSimAdapter:
+                mode_name = "isaac"
+                nav2_available = False
+                isaac_ready = True
+                isaac_playing = True
+                direct_walk_ready = True
+                camera_http_port = 8765
+                walk_status = "idle"
+
+                def __init__(self) -> None:
+                    self.connected = False
+                    self.disconnect_calls = 0
+
+                def connect(self) -> bool:
+                    self.connected = True
+                    return True
+
+                def disconnect(self) -> None:
+                    self.disconnect_calls += 1
+                    self.connected = False
+
+                def get_telemetry(self) -> RobotTelemetry:
+                    return RobotTelemetry(
+                        pose=RobotPose(-12.0, -8.3, 90.0),
+                        connected=self.connected,
+                        mode="isaac",
+                    )
+
+                def clear_faults(self) -> None:
+                    pass
+
+            class _FakeKitLive:
+                def __init__(self, state: dict) -> None:
+                    self.state = state
+
+                def get_live_state(self, timeout_s: float = 1.5) -> dict:
+                    _ = timeout_s
+                    return dict(self.state)
+
+            fake_sim = _FakeSimAdapter()
+            fake_kit = _FakeKitLive(
+                {
+                    "ok": True,
+                    "ready": False,
+                    "playing": True,
+                    "direct_walk_ready": False,
+                    "camera_http_port": 8765,
+                    "walk_status": "idle",
+                }
+            )
+            sys_mgr._kit_client = fake_kit
+            sys_mgr._extra_adapters["isaac"] = fake_sim
+
+            try:
+                # 1. Reachable but ready=False -> must NOT auto-switch
+                with patch.object(
+                    sys_mgr,
+                    "probe_isaac_sim",
+                    return_value={"connected": True, "host": "127.0.0.1", "port": 8227, "scene": "factory_v2"},
+                ):
+                    r1 = sys_mgr._monitor_isaac_once()
+                    self.assertTrue(r1["connected"])
+                    self.assertFalse(r1["ready"])
+                    self.assertFalse(r1["auto_switched"])
+                    self.assertEqual(sys_mgr.active_mode, "mock")
+
+                    # 2. Ready & playing, idle, not pinned -> MUST auto-switch mock -> isaac
+                    fake_kit.state.update({"ready": True, "playing": True, "direct_walk_ready": True})
+                    with patch.object(sys_mgr, "_load_optional_adapter", return_value=fake_sim):
+                        r2 = sys_mgr._monitor_isaac_once()
+                    self.assertTrue(r2["auto_switched"])
+                    self.assertEqual(sys_mgr.active_mode, "isaac")
+                    st = sys_mgr.get_status()
+                    self.assertTrue(st["robot_connected"])
+                    self.assertTrue(st["isaac_sim"]["connected"])
+                    self.assertTrue(st["isaac_sim"]["ready"])
+                    self.assertTrue(st["isaac_sim"]["playing"])
+                    self.assertTrue(st["isaac_sim"]["direct_walk_ready"])
+                    self.assertEqual(st["isaac_sim"]["camera_http_port"], 8765)
+                    self.assertEqual(st["isaac_sim"]["walk_status"], "idle")
+                    self.assertTrue(st["isaac_sim"]["auto_switched"])
+                    self.assertFalse(st["isaac_sim"]["user_pinned_mock"])
+
+                    # Subsequent tick must NOT record duplicate auto-switch events
+                    auto_evts_before = [
+                        e for e in db.list_events(limit=50) if e["code"] == "SYSTEM_AUTO_MODE_SWITCH"
+                    ]
+                    self.assertEqual(len(auto_evts_before), 1)
+                    r2_again = sys_mgr._monitor_isaac_once()
+                    self.assertFalse(r2_again["auto_switched"])
+                    auto_evts_after = [
+                        e for e in db.list_events(limit=50) if e["code"] == "SYSTEM_AUTO_MODE_SWITCH"
+                    ]
+                    self.assertEqual(len(auto_evts_after), 1)
+
+                    # 3. Verify direct walk vs Nav2 messages in switch_mode("isaac")
+                    fake_sim.nav2_available = False
+                    with patch.object(sys_mgr, "_load_optional_adapter", return_value=fake_sim):
+                        sw_direct = sys_mgr.switch_mode("isaac", manual=True)
+                    self.assertEqual(
+                        sw_direct["message"],
+                        "Подключено к живому Isaac Sim 6.1 (прямая походка robot_lab + живая 3D PTZ-камера)",
+                    )
+                    fake_sim.nav2_available = True
+                    with patch.object(sys_mgr, "_load_optional_adapter", return_value=fake_sim):
+                        sw_nav2 = sys_mgr.switch_mode("isaac", manual=True)
+                    self.assertEqual(
+                        sw_nav2["message"],
+                        "Подключено к живому Isaac Sim 6.1 (ROS 2 Nav2 + живая 3D PTZ-камера)",
+                    )
+                    fake_sim.nav2_available = False
+
+                # 4. Graceful offline handling when 8227 disappears while idle in isaac mode
+                with patch.object(
+                    sys_mgr,
+                    "probe_isaac_sim",
+                    return_value={"connected": False, "host": "127.0.0.1", "port": 8227, "scene": "factory_v2"},
+                ):
+                    r_off = sys_mgr._monitor_isaac_once()
+                self.assertFalse(r_off["connected"])
+                self.assertFalse(r_off["ready"])
+                st_off = sys_mgr.get_status()
+                self.assertEqual(st_off["active_mode"], "isaac")
+                self.assertFalse(st_off["isaac_sim"]["connected"])
+                self.assertFalse(st_off["isaac_sim"]["ready"])
+                self.assertFalse(st_off["isaac_sim"]["direct_walk_ready"])
+                self.assertFalse(st_off["robot_connected"])
+
+                # 5. User manually pins mock -> must NOT auto-switch even when 8227 returns ready
+                sys_mgr.switch_mode("mock", manual=True)
+                self.assertTrue(sys_mgr._user_pinned_mock)
+                with (
+                    patch.object(
+                        sys_mgr,
+                        "probe_isaac_sim",
+                        return_value={"connected": True, "host": "127.0.0.1", "port": 8227, "scene": "factory_v2"},
+                    ),
+                    patch.object(sys_mgr, "_load_optional_adapter", return_value=fake_sim),
+                ):
+                    r_pinned = sys_mgr._monitor_isaac_once()
+                self.assertFalse(r_pinned["auto_switched"])
+                self.assertEqual(sys_mgr.active_mode, "mock")
+                self.assertTrue(sys_mgr.get_status()["isaac_sim"]["user_pinned_mock"])
+
+                # 6. Active mission running -> must NOT auto-switch even when not pinned
+                sys_mgr._user_pinned_mock = False
+                sys_mgr._auto_switch_attempted_online = False
+                with (
+                    patch.object(
+                        sys_mgr,
+                        "probe_isaac_sim",
+                        return_value={"connected": True, "host": "127.0.0.1", "port": 8227, "scene": "factory_v2"},
+                    ),
+                    patch.object(mm, "is_running", return_value=True),
+                    patch.object(sys_mgr, "_load_optional_adapter", return_value=fake_sim),
+                ):
+                    r_busy = sys_mgr._monitor_isaac_once()
+                self.assertFalse(r_busy["auto_switched"])
+                self.assertEqual(sys_mgr.active_mode, "mock")
+
+                # 7. Background daemon thread starts & shuts down cleanly when interval > 0
+                sys_mgr_bg = SystemManager(
+                    db=db,
+                    mission_manager=mm,
+                    mock_adapter=mock_ad,
+                    auto_monitor_interval_s=0.05,
+                )
+                try:
+                    self.assertIsNotNone(sys_mgr_bg._monitor_thread)
+                    self.assertTrue(sys_mgr_bg._monitor_thread.daemon)
+                finally:
+                    sys_mgr_bg.shutdown()
+                    if sys_mgr_bg._monitor_thread is not None:
+                        self.assertFalse(sys_mgr_bg._monitor_thread.is_alive())
+            finally:
+                sys_mgr.shutdown()
+                db.close()
+
+    def test_17_camera_stream_isaac_ptz_fast_path_and_station_cv_hold(self) -> None:
+        import cv2
+        import numpy as np
+        from backend.camera_stream import CameraStreamManager
+
+        fake_ptz_jpeg = b"\xff\xd8\xff\xe0FAKE_ISAAC_8765_JPEG\xff\xd9"
+        live_rgb_frame = np.full((120, 160, 3), (20, 180, 90), dtype=np.uint8)
+        raw_station = np.full((120, 160, 3), (220, 30, 30), dtype=np.uint8)
+        ann_station = np.full((120, 160, 3), (30, 60, 230), dtype=np.uint8)
+
+        class _FakeIsaacCameraAdapter:
+            mode_name = "isaac"
+
+            def __init__(self) -> None:
+                self.jpeg_payload: bytes | None = fake_ptz_jpeg
+                self.jpeg_calls = 0
+                self.rgb_calls = 0
+
+            def get_live_camera_jpeg(self) -> bytes | None:
+                self.jpeg_calls += 1
+                return self.jpeg_payload
+
+            def get_live_camera_rgb(self) -> np.ndarray:
+                self.rgb_calls += 1
+                return live_rgb_frame
+
+        fake_ad = _FakeIsaacCameraAdapter()
+        cam = CameraStreamManager(lambda: fake_ad)
+
+        # 1. No station frame held -> fast-path zero-reencode live PTZ JPEG
+        out_fast = cam.get_latest_jpeg(overlay=True)
+        self.assertEqual(out_fast, fake_ptz_jpeg)
+        self.assertEqual(fake_ad.jpeg_calls, 1)
+        self.assertEqual(cam._resolve_target_fps(None), 8.0)
+
+        # 2. When get_live_camera_jpeg returns None -> falls back to get_live_camera_rgb()
+        fake_ad.jpeg_payload = None
+        rgb_live = cam.get_frame_rgb(overlay=True)
+        self.assertEqual(fake_ad.rgb_calls, 1)
+        self.assertEqual(int(rgb_live[60, 80, 1]), 180)
+        enc_live = cam.get_latest_jpeg(overlay=True)
+        self.assertTrue(enc_live.startswith(b"\xff\xd8"))
+
+        # 3. Station capture held for 3.5 s: CV overlay toggle serves annotated vs raw station frame
+        fake_ad.jpeg_payload = fake_ptz_jpeg
+        cam.update_station_frames(raw_station, ann_station)
+        jpeg_ann = cam.get_latest_jpeg(overlay=True)
+        jpeg_raw = cam.get_latest_jpeg(overlay=False)
+        self.assertNotEqual(jpeg_ann, fake_ptz_jpeg)
+        self.assertNotEqual(jpeg_raw, fake_ptz_jpeg)
+
+        dec_ann = cv2.imdecode(np.frombuffer(jpeg_ann, dtype=np.uint8), cv2.IMREAD_COLOR)
+        dec_raw = cv2.imdecode(np.frombuffer(jpeg_raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+        # BGR channel check: annotated is blue-dominant (R=30, B=230), raw is red-dominant (R=220, B=30)
+        self.assertGreater(int(dec_ann[60, 80, 0]), int(dec_ann[60, 80, 2]))
+        self.assertGreater(int(dec_raw[60, 80, 2]), int(dec_raw[60, 80, 0]))
+
+        # 4. After 3.5 s hold window expires -> returns to fast-path live PTZ JPEG
+        cam._station_capture_ts -= 4.0
+        out_after = cam.get_latest_jpeg(overlay=True)
+        self.assertEqual(out_after, fake_ptz_jpeg)
+
+    def test_18_mission_start_in_isaac_mode_syncs_before_navigation(self) -> None:
+        from adapters.base import CapturedFrame, NavigationResult, RobotPose, RobotTelemetry
+        from backend.seed import seed_database_if_empty
+        from mission.manager import MissionManager
+        import numpy as np
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db = DataService(db_path=root / "sync_order.db", media_dir=root / "media")
+            seed_database_if_empty(db, include_historical_runs=False)
+            # Keep only 1 enabled waypoint so test finishes instantly
+            route = db.get_default_route()
+            wps = route["waypoints"]
+            for idx, wp in enumerate(wps):
+                wp["enabled"] = idx == 0
+                wp["settle_time_s"] = 0.0
+                wp["max_retries"] = 0
+            db.update_route_waypoints(route["id"], wps, actor="test")
+
+            timeline: list[tuple] = []
+
+            class _OrderCheckIsaacAdapter:
+                mode_name = "isaac"
+                time_scale = 0.0
+
+                def get_telemetry(self) -> RobotTelemetry:
+                    return RobotTelemetry(pose=RobotPose(-12.0, -8.3, 90.0), connected=True, mode="isaac")
+
+                def navigate_to(self, x: float, y: float, yaw_deg: float, **kwargs: object) -> NavigationResult:
+                    timeline.append(("navigate_to", kwargs.get("station_id")))
+                    return NavigationResult(status="reached", final_pose=RobotPose(x, y, yaw_deg))
+
+                def capture_frame(self, station_id: str | None = None, lighting: str = "normal") -> CapturedFrame:
+                    blank = np.full((64, 64, 3), 20, dtype=np.uint8)
+                    return CapturedFrame(
+                        image_rgb=blank,
+                        width=64,
+                        height=64,
+                        timestamp_utc="2026-01-01T00:00:00Z",
+                        source="isaac",
+                        lighting=lighting,
+                        pose=RobotPose(-14.14, -8.3, 180.0),
+                        station_hint=station_id,
+                    )
+
+                def stop(self) -> None:
+                    pass
+
+                def clear_faults(self) -> None:
+                    pass
+
+            ad = _OrderCheckIsaacAdapter()
+            mm = MissionManager(data_service=db, adapter=ad)
+
+            def _sync_hook(**kwargs: object) -> dict:
+                timeline.append(("sync", kwargs.get("sim_mode"), kwargs.get("seed")))
+                return {"ok": True, "isaac_synced": True}
+
+            mm.set_isaac_sync_hooks(on_sync_instruments=_sync_hook)
+            try:
+                mission = mm.create_mission(sim_mode="realistic", seed=777123, auto_start=True)
+                self.assertTrue(mm.wait_for_idle(timeout_s=15.0))
+                self.assertGreaterEqual(len(timeline), 2)
+                self.assertEqual(timeline[0], ("sync", "realistic", 777123))
+                self.assertEqual(timeline[1][0], "navigate_to")
+                sync_calls = [ev for ev in timeline if ev[0] == "sync"]
+                self.assertEqual(len(sync_calls), 1, "Sync hook must run once before navigation (no duplicates)")
+                _ = mission
+
+                # Non-fatal fallback: if sync hook raises, mission still starts & navigates cleanly
+                timeline.clear()
+
+                def _failing_sync_hook(**kwargs: object) -> dict:
+                    timeline.append(("sync_fail", kwargs.get("sim_mode"), kwargs.get("seed")))
+                    raise RuntimeError("Simulated Kit sync error")
+
+                mm.set_isaac_sync_hooks(on_sync_instruments=_failing_sync_hook)
+                mm.create_mission(sim_mode="normal", seed=111222, auto_start=True)
+                self.assertTrue(mm.wait_for_idle(timeout_s=15.0))
+                self.assertEqual(timeline[0], ("sync_fail", "normal", 111222))
+                self.assertEqual(timeline[1][0], "navigate_to")
+                fallback_evts = [
+                    e for e in db.list_events(limit=50) if e["code"] == "ISAAC_INSTRUMENTS_SYNC_FALLBACK"
+                ]
+                self.assertEqual(len(fallback_evts), 1)
+            finally:
+                db.close()
 
 
 if __name__ == "__main__":

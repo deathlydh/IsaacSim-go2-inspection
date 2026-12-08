@@ -34,7 +34,11 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ compact = false, classNa
     let seq = 0;
     let consecutiveErrors = 0;
     let activeLoader: HTMLImageElement | null = null;
-    const intervalMs = compact ? 650 : 220;
+    const intervalMs = compact
+      ? 650
+      : systemStatus.active_mode === 'isaac'
+        ? 150
+        : 220;
 
     const loadNext = () => {
       if (cancelled) return;
@@ -75,7 +79,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ compact = false, classNa
         activeLoader = null;
       }
     };
-  }, [compact, overlayParam, retrySeed, streamMode]);
+  }, [compact, overlayParam, retrySeed, streamMode, systemStatus.active_mode]);
 
   // Explicit MJPEG teardown on unmount / mode change to abort HTTP/1.1 stream cleanly in Chrome
   useEffect(() => {
@@ -117,16 +121,51 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ compact = false, classNa
       className={`relative rounded-xl overflow-hidden bg-[#060A12] border border-slate-800/90 flex flex-col ${className}`}
     >
       {/* Top HUD bar */}
-      <div className="px-3 py-2 bg-[#0D1526]/95 border-b border-slate-800/80 flex items-center justify-between gap-2">
+      <div className="px-3 py-2 bg-[#0D1526]/95 border-b border-slate-800/80 flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           <Camera className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-          <span className="text-xs font-semibold text-slate-100 truncate">
-            Фронтальная камера Go2
+          <span className="hidden 2xl:inline text-xs font-semibold text-slate-100 truncate">
+            Камера Go2
           </span>
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono text-emerald-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            {streamMode === 'mjpeg' ? 'MJPEG' : 'LIVE'}
-          </span>
+          {systemStatus.active_mode === 'isaac' ? (
+            <div className="inline-flex items-center gap-1.5 min-w-0">
+              <span
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-bold tracking-wide text-emerald-200 whitespace-nowrap"
+                title={
+                  systemStatus.isaac_sim.connected
+                    ? `Живой поток 3D PTZ из Isaac Sim (порт ${systemStatus.isaac_sim.camera_http_port ?? 8765})`
+                    : 'Режим Isaac Sim активен, ожидание порта 8227'
+                }
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    systemStatus.isaac_sim.connected
+                      ? 'bg-emerald-400 animate-pulse'
+                      : 'bg-emerald-400/40'
+                  }`}
+                />
+                <span>3D ISAAC PTZ • LIVE</span>
+              </span>
+              {!systemStatus.isaac_sim.connected && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-800/90 border border-amber-400/40 text-[10px] font-mono text-amber-300 whitespace-nowrap">
+                  офлайн
+                </span>
+              )}
+            </div>
+          ) : systemStatus.active_mode === 'mock' ? (
+            <span
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/45 text-[10px] font-bold tracking-wide text-amber-200 whitespace-nowrap"
+              title="Автономный демонстрационный стенд без 3D-рендера Isaac Sim"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+              <span>АВТОНОМНЫЙ СТЕНД (БЕЗ 3D)</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-violet-500/20 border border-violet-400/45 text-[10px] font-bold tracking-wide text-violet-200 whitespace-nowrap">
+              <span className="w-1.5 h-1.5 rounded-full bg-violet-400" />
+              <span>GO2 EDU • REAL</span>
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -230,7 +269,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ compact = false, classNa
         {/* Bottom HUD telemetry overlay */}
         <div className="pointer-events-none absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between gap-2 text-[10px] font-mono-num">
           <div className="px-2 py-0.5 rounded bg-black/65 backdrop-blur-sm text-slate-200 border border-white/10">
-            1280×720 • CV {Math.round(systemStatus.cv.avg_ms)} мс
+            {overlay ? 'CV ВКЛ' : 'RAW'} • {Math.round(systemStatus.cv.avg_ms)} мс
             {telemetry.progress.current_station_id
               ? ` • Станция ${telemetry.progress.current_station_id}`
               : ''}

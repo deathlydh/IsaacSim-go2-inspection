@@ -675,10 +675,16 @@ export const SettingsView: React.FC = () => {
                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                     systemStatus.isaac_sim.connected
                       ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-slate-800 text-slate-400'
+                      : systemStatus.isaac_sim.launching
+                        ? 'bg-cyan-500/20 text-cyan-200'
+                        : 'bg-slate-800 text-slate-400'
                   }`}
                 >
-                  {systemStatus.isaac_sim.connected ? 'ПОДКЛЮЧЁН' : 'ОФЛАЙН'}
+                  {systemStatus.isaac_sim.connected
+                    ? 'ПОДКЛЮЧЁН (3D)'
+                    : systemStatus.isaac_sim.launching
+                      ? 'ЗАПУСКАЕТСЯ…'
+                      : 'ОФЛАЙН'}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2">
@@ -703,8 +709,8 @@ export const SettingsView: React.FC = () => {
               </div>
               <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
                 <span className="flex items-center gap-1">
-                  <Radio className="w-3 h-3 text-cyan-400" />
-                  ROS_DOMAIN_ID={settings.ros2_domain_id}
+                  <Radio className="w-3 h-3 text-emerald-400" />
+                  robot_lab + PTZ :{systemStatus.isaac_sim.camera_http_port ?? 8765}
                 </span>
                 <span>Сцена: {systemStatus.isaac_sim.scene}</span>
               </div>

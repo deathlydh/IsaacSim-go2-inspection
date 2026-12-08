@@ -636,8 +636,9 @@ class MissionManager:
         self._wire_adapter_callbacks()
 
     def _wire_adapter_callbacks(self) -> None:
-        if isinstance(self.adapter, MockGo2Adapter):
-            self.adapter.set_obstacle_callback(self._handle_adapter_obstacle_event)
+        set_obs_cb = getattr(self.adapter, "set_obstacle_callback", None)
+        if callable(set_obs_cb):
+            set_obs_cb(self._handle_adapter_obstacle_event)
 
     def set_adapter(self, adapter: RobotHAL) -> None:
         with self._lock:
@@ -923,7 +924,8 @@ class MissionManager:
             bypass_fault=True,
         )
 
-        # Auto-sync mission instrument readings to live 3D Isaac Sim before patrol begins (if active mode is 'isaac')
+        # Synchronously sync mission sim_mode + seed to live 3D Isaac Sim BEFORE navigating leg 1
+        # (non-fatal fallback on failure so the patrol never hangs).
         if self._on_mission_sync_isaac is not None:
             try:
                 defects_map = self.faults.get_instrument_defects()
@@ -935,8 +937,18 @@ class MissionManager:
                     readings=overrides_map if overrides_map else None,
                     defects=defects_map if defects_map else None,
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                if getattr(self.adapter, "mode_name", "") == "isaac":
+                    self._record_event_safe(
+                        mission_id=mission_id,
+                        category="system",
+                        severity="warning",
+                        code="ISAAC_INSTRUMENTS_SYNC_FALLBACK",
+                        message=f"Не удалось синхронизировать показания с Isaac Sim перед стартом: {exc}",
+                        payload={"sim_mode": resolved_sim_mode, "seed": resolved_seed, "error": str(exc)},
+                        actor=user_actor,
+                        bypass_fault=True,
+                    )
 
         t = threading.Thread(
             target=self._run_mission_loop,

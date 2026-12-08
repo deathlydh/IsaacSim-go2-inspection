@@ -203,6 +203,7 @@ def create_app(
     seed_historical: bool = True,
     site_json_path: str | Path = SITE_JSON_PATH,
     frontend_dist_dir: str | Path = FRONTEND_DIST_DIR,
+    auto_monitor_interval_s: float = 3.0,
 ) -> FastAPI:
     """Create a configured FastAPI application instance (isolated paths supported for tests)."""
     data_root = Path(os.environ.get("GO2_DATA_DIR", str(REPO_ROOT / "data")))
@@ -233,7 +234,12 @@ def create_app(
             fault_controller=faults,
             on_frame_captured=cam_mgr.update_station_frames,
         )
-        sys_mgr = SystemManager(db=db, mission_manager=mm, mock_adapter=mock_adapter)
+        sys_mgr = SystemManager(
+            db=db,
+            mission_manager=mm,
+            mock_adapter=mock_adapter,
+            auto_monitor_interval_s=auto_monitor_interval_s,
+        )
         site_raw = json.loads(eff_site.read_text(encoding="utf-8"))
         slam_bytes, slam_meta = _load_slam_png_bytes()
 
@@ -299,9 +305,13 @@ def create_app(
     @app.post("/api/v1/system/mode")
     def post_system_mode(req: SystemModeRequest) -> dict[str, Any]:
         try:
-            return svc()["system_manager"].switch_mode(req.mode)
+            return svc()["system_manager"].switch_mode(req.mode, manual=True)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/v1/system/isaac/launch")
+    def post_isaac_launch() -> dict[str, Any]:
+        return svc()["system_manager"].launch_isaac_sim()
 
     @app.post("/api/v1/system/isaac/probe")
     def post_isaac_probe() -> dict[str, Any]:
@@ -642,7 +652,7 @@ def create_app(
         return StreamingResponse(
             svc()["camera"].mjpeg_generator(
                 overlay=bool(overlay),
-                fps=10.0,
+                fps=None,
                 request=request,
                 max_frames=max_frames,
             ),
