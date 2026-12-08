@@ -393,12 +393,6 @@ class TestSceneV3AssetsAndUSD(unittest.TestCase):
 
 class TestRealismV31LayoutPTZAndLiveController(unittest.TestCase):
     def test_face_z_128_and_station_xy_invariance(self):
-        import factory_v2_layout as layout
-
-        self.assertAlmostEqual(layout.FACE_Z, 1.28, places=4)
-        self.assertAlmostEqual(layout.PTZ_LENS_HEIGHT_M, 0.58, places=4)
-        self.assertAlmostEqual(layout.PTZ_PITCH_DEG, 20.0, places=4)
-
         site = json.loads((ROOT / "sites/factory_v2/site.json").read_text(encoding="utf-8"))
         # Critical invariant: station stops & corridors XY must remain identical for existing Nav2 SLAM map
         expected_stops = {
@@ -418,6 +412,13 @@ class TestRealismV31LayoutPTZAndLiveController(unittest.TestCase):
             self.assertAlmostEqual(st["camera"]["pitch_deg"], 20.0, places=4)
             # AprilTag world center moved up with FACE_Z=1.28
             self.assertAlmostEqual(st["apriltag"]["world_center_m"][2], 1.28 - 0.345, places=4)
+
+        if _try_import_pxr() is not None:
+            import factory_v2_layout as layout
+
+            self.assertAlmostEqual(layout.FACE_Z, 1.28, places=4)
+            self.assertAlmostEqual(layout.PTZ_LENS_HEIGHT_M, 0.58, places=4)
+            self.assertAlmostEqual(layout.PTZ_PITCH_DEG, 20.0, places=4)
 
     def test_ptz_mast_config_and_pitch_math(self):
         cfg = json.loads((ROOT / "robots/go2_edu.json").read_text(encoding="utf-8"))
