@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowRight,
   BatteryCharging,
+  Box,
   CheckCircle2,
   Compass,
   HelpCircle,
@@ -92,6 +93,10 @@ export const OverviewView: React.FC = () => {
 
   const latestMission = missions[0];
   const recentAlerts = events.slice(0, 8);
+  const isaacConnected = systemStatus.isaac_sim.connected;
+  const isaacLaunching = !isaacConnected && Boolean(systemStatus.isaac_sim.launching);
+  const nav2Running = systemStatus.ros2_nav2.nav2_running;
+  const isIsaacMode = systemStatus.active_mode === 'isaac';
 
   return (
     <div className="space-y-4">
@@ -108,6 +113,46 @@ export const OverviewView: React.FC = () => {
                 labelOverride={telemetry.mission_state_ru}
                 size="lg"
               />
+              {isIsaacMode ? (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${
+                    isaacConnected
+                      ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-200'
+                      : isaacLaunching
+                        ? 'bg-cyan-500/15 border-cyan-400/45 text-cyan-200'
+                        : 'bg-slate-800/90 border-amber-400/40 text-amber-200'
+                  }`}
+                >
+                  {isaacLaunching ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-300" />
+                  ) : (
+                    <Box className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isaacConnected
+                      ? nav2Running
+                        ? 'Isaac Sim 3D • ROS 2 Nav2 + PTZ'
+                        : 'Isaac Sim 3D • Прямая походка robot_lab + PTZ'
+                      : isaacLaunching
+                        ? 'Запускается Isaac Sim 3D…'
+                        : `Isaac Sim 6.1 • Порт ${systemStatus.isaac_sim.port} офлайн`}
+                  </span>
+                </span>
+              ) : isaacLaunching ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/45 text-xs font-semibold text-cyan-200">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-300" />
+                  <span>Запускается Isaac Sim 3D…</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-xs font-semibold text-amber-200">
+                  <Box className="w-3.5 h-3.5" />
+                  <span>
+                    {systemStatus.active_mode === 'mock'
+                      ? 'Автономный стенд (без 3D)'
+                      : 'Unitree Go2 EDU (Sim-to-Real)'}
+                  </span>
+                </span>
+              )}
               {telemetry.mission_id && (
                 <span className="px-2.5 py-1 rounded-full bg-slate-800/90 border border-slate-700/80 text-xs font-mono-num text-slate-300">
                   Миссия #{telemetry.mission_id}
@@ -203,9 +248,15 @@ export const OverviewView: React.FC = () => {
                     σ={telemetry.robot.localization_cov.toFixed(2)}
                   </span>
                 </div>
-                <div className="text-[10px] text-slate-400 mt-1 flex justify-between font-mono-num">
-                  <span>Канал: {telemetry.comms.ui_link_up ? 'Онлайн' : 'Буфер Outbox'}</span>
-                  <span>SQLite WAL: {systemStatus.db_ok ? 'ОК' : 'Сбой'}</span>
+                <div className="text-[10px] text-slate-400 mt-1 flex justify-between font-mono-num gap-2">
+                  <span className="truncate">
+                    {isIsaacMode && isaacConnected
+                      ? nav2Running
+                        ? '3D Isaac: Nav2 + PTZ'
+                        : '3D Isaac: robot_lab + PTZ'
+                      : `Канал: ${telemetry.comms.ui_link_up ? 'Онлайн' : 'Буфер Outbox'}`}
+                  </span>
+                  <span className="shrink-0">SQLite WAL: {systemStatus.db_ok ? 'ОК' : 'Сбой'}</span>
                 </div>
               </div>
 

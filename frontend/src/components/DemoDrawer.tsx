@@ -351,7 +351,9 @@ export const DemoDrawer: React.FC = () => {
                 <span>
                   {isaacLive
                     ? `Isaac Sim ${systemStatus.isaac_sim.port} • Онлайн`
-                    : `Mock-стенд (${systemStatus.isaac_sim.port} офлайн)`}
+                    : systemStatus.isaac_sim.launching
+                      ? 'Запускается Isaac Sim 3D…'
+                      : `Mock-стенд (${systemStatus.isaac_sim.port} офлайн)`}
                 </span>
               </span>
             </div>

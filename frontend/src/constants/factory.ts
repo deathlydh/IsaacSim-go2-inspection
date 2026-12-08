@@ -106,9 +106,9 @@ export const ADAPTER_MODE_META: Record<AdapterMode, { ru: string; short: string;
     desc: 'Встроенная кинематика Factory V2, синтетический LiDAR, реальный CV-конвейер и симулятор щитов.',
   },
   isaac: {
-    ru: 'Isaac Sim 6.1',
-    short: 'Isaac Sim',
-    desc: 'Подключение к живому NVIDIA Isaac Sim (порт 8227) и стеку ROS 2 Humble Nav2 в WSL2.',
+    ru: 'Isaac Sim 6.1 (3D)',
+    short: 'Isaac Sim 3D',
+    desc: 'Прямое подключение к NVIDIA Isaac Sim 6.1 (8227): физическая походка robot_lab, 360° PhysX LiDAR и живая 3D PTZ-камера (ROS 2 Nav2 опционально).',
   },
   real_go2_edu: {
     ru: 'Go2 EDU (перспектива)',

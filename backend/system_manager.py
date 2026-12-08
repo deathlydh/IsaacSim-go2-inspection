@@ -17,6 +17,7 @@ from adapters.base import RobotHAL
 from adapters.mock_go2 import MockGo2Adapter
 from adapters.sim_go2 import TcpKitClient
 from backend.database import DataService, utc_now_iso
+from mission.fsm import TERMINAL_STATES
 from mission.manager import MissionManager, get_cv_runtime_stats
 from sim.instrument_simulator import InstrumentSimulator, VALID_MODES
 
@@ -58,6 +59,7 @@ class SystemManager:
         *,
         liveness_wait_s: float = 0.8,
         log_dir: Path | None = None,
+        auto_monitor_interval_s: float = 3.0,
     ) -> None:
         self.db = db
         self.mission_manager = mission_manager
@@ -81,6 +83,21 @@ class SystemManager:
             self._log_dir = REPO_ROOT / "data" / "logs"
 
         self._isaac_connected: bool = False
+        self._isaac_ready: bool = False
+        self._isaac_playing: bool = False
+        self._isaac_launching: bool = False
+        self._isaac_launch_started_ts: float = 0.0
+        self._isaac_launch_timeout_s: float = 180.0
+        self._isaac_direct_walk_ready: bool = False
+        self._isaac_camera_http_port: int = 8765
+        self._isaac_walk_status: str = "idle"
+        self._user_pinned_mock: bool = False
+        self._auto_switched: bool = False
+        self._auto_switch_attempted_online: bool = False
+        self._auto_monitor_interval_s: float = float(auto_monitor_interval_s)
+        self._monitor_stop_event = threading.Event()
+        self._monitor_thread: threading.Thread | None = None
+
         self._relay_proc: subprocess.Popen[Any] | None = None
         self._nav2_proc: subprocess.Popen[Any] | None = None
         self._relay_log_path: Path | None = None
@@ -109,9 +126,268 @@ class SystemManager:
             on_worker_patrol=self._auto_control_worker_patrol,
         )
 
+        if self._auto_monitor_interval_s > 0.0:
+            self._monitor_thread = threading.Thread(
+                target=self._monitor_isaac_loop,
+                name="isaac-port-monitor",
+                daemon=True,
+            )
+            self._monitor_thread.start()
+
     @staticmethod
     def _detect_wsl() -> bool:
         return shutil.which("wsl.exe") is not None or shutil.which("wsl") is not None
+
+    def _is_isaac_launching_unlocked(self) -> bool:
+        if not self._isaac_launching:
+            return False
+        if (time.monotonic() - self._isaac_launch_started_ts) >= self._isaac_launch_timeout_s:
+            self._isaac_launching = False
+            self._isaac_launch_started_ts = 0.0
+            return False
+        return True
+
+    def _is_mission_active(self) -> bool:
+        if self.mission_manager.is_running():
+            return True
+        _mid, state, _state_ru = self.mission_manager.get_active_state()
+        return state != "idle" and state not in TERMINAL_STATES
+
+    @staticmethod
+    def _build_live_state_snippet(repo_root: Path = REPO_ROOT) -> str:
+        root_str = str(Path(repo_root).resolve())
+        return (
+            "import importlib, json, sys\n"
+            f"repo_root = {root_str!r}\n"
+            "if repo_root not in sys.path: sys.path.insert(0, repo_root)\n"
+            "try:\n"
+            "    import tools.isaac.live_scene_controller as _lsc\n"
+            "    if not hasattr(_lsc, 'get_live_state'):\n"
+            "        _lsc = importlib.reload(_lsc)\n"
+            "    if hasattr(_lsc, 'get_live_state'):\n"
+            "        print(json.dumps(_lsc.get_live_state(), ensure_ascii=False))\n"
+            "    else:\n"
+            "        print(json.dumps({'ok': False, 'reason': 'no_get_live_state'}))\n"
+            "except Exception as _exc:\n"
+            "    print(json.dumps({'ok': False, 'error': str(_exc)}))\n"
+        )
+
+    def _query_isaac_live_state(self, timeout_s: float = 1.5) -> dict[str, Any] | None:
+        """Query live Go2 readiness/playing state from Kit 8227 quietly (supports pre- and post-merge TcpKitClient)."""
+        kit = self._get_kit_client(timeout_s=timeout_s)
+        get_ls = getattr(kit, "get_live_state", None)
+        if callable(get_ls):
+            try:
+                res = get_ls(timeout_s=timeout_s)
+            except TypeError:
+                try:
+                    res = get_ls()
+                except Exception:
+                    return None
+            except Exception:
+                return None
+            if isinstance(res, dict):
+                if "ready" not in res and isinstance(res.get("result"), dict):
+                    return res["result"]
+                return res
+            return None
+
+        exec_py = getattr(kit, "execute_python", None)
+        if callable(exec_py):
+            try:
+                resp = exec_py(self._build_live_state_snippet(REPO_ROOT), timeout_s=timeout_s)
+                if isinstance(resp, dict) and resp.get("status") == "ok":
+                    parsed = TcpKitClient._parse_json_output(resp)
+                    if isinstance(parsed, dict):
+                        return parsed
+            except Exception:
+                return None
+        return None
+
+    def _monitor_isaac_loop(self) -> None:
+        initial_delay = min(0.5, self._auto_monitor_interval_s)
+        if self._monitor_stop_event.wait(timeout=initial_delay):
+            return
+        while not self._monitor_stop_event.is_set():
+            try:
+                self._monitor_isaac_once()
+            except Exception:
+                pass
+            if self._monitor_stop_event.wait(timeout=self._auto_monitor_interval_s):
+                break
+
+    def _monitor_isaac_once(self) -> dict[str, Any]:
+        """Single quiet probe + auto-switch check for Isaac Sim port 8227."""
+        probe = self.probe_isaac_sim(timeout_s=0.25)
+        reachable = bool(probe["connected"])
+        if not reachable:
+            with self._lock:
+                self._isaac_connected = False
+                self._isaac_ready = False
+                self._isaac_playing = False
+                self._isaac_direct_walk_ready = False
+                self._isaac_walk_status = "idle"
+                self._auto_switch_attempted_online = False
+                launching = self._is_isaac_launching_unlocked()
+            return {
+                "connected": False,
+                "ready": False,
+                "playing": False,
+                "launching": launching,
+                "auto_switched": False,
+            }
+
+        with self._lock:
+            self._isaac_connected = True
+            self._isaac_launching = False
+            self._isaac_launch_started_ts = 0.0
+            cur_mode = self.active_mode
+            cur_adapter = self.mission_manager.adapter
+
+        ready = False
+        playing = False
+        direct_walk = False
+        cam_port = self._isaac_camera_http_port
+        walk_status = self._isaac_walk_status
+
+        if (
+            cur_mode == "isaac"
+            and getattr(cur_adapter, "mode_name", "") == "isaac"
+            and hasattr(cur_adapter, "isaac_ready")
+            and self._kit_client is None
+        ):
+            ready = bool(getattr(cur_adapter, "isaac_ready", False))
+            playing = bool(getattr(cur_adapter, "isaac_playing", False))
+            direct_walk = bool(getattr(cur_adapter, "direct_walk_ready", ready and playing))
+            cam_port = int(getattr(cur_adapter, "camera_http_port", cam_port))
+            walk_status = str(getattr(cur_adapter, "walk_status", walk_status))
+        else:
+            live_state = self._query_isaac_live_state(timeout_s=1.5)
+            if isinstance(live_state, dict) and live_state.get("ok") is not False:
+                ready = bool(live_state.get("ready", False))
+                playing = bool(live_state.get("playing", False))
+                direct_walk = bool(live_state.get("direct_walk_ready", ready and playing))
+                if live_state.get("camera_http_port") is not None:
+                    try:
+                        cam_port = int(live_state["camera_http_port"])
+                    except (TypeError, ValueError):
+                        pass
+                if live_state.get("walk_status"):
+                    walk_status = str(live_state["walk_status"])
+            else:
+                isaac_adapter = self._extra_adapters.get("isaac")
+                if isaac_adapter is not None and bool(getattr(isaac_adapter, "isaac_ready", False)):
+                    ready = True
+                    playing = bool(getattr(isaac_adapter, "isaac_playing", True))
+                    direct_walk = bool(getattr(isaac_adapter, "direct_walk_ready", True))
+                    cam_port = int(getattr(isaac_adapter, "camera_http_port", cam_port))
+                    walk_status = str(getattr(isaac_adapter, "walk_status", walk_status))
+
+        with self._lock:
+            self._isaac_connected = True
+            self._isaac_ready = ready
+            self._isaac_playing = playing
+            self._isaac_direct_walk_ready = direct_walk
+            self._isaac_camera_http_port = cam_port
+            self._isaac_walk_status = walk_status
+            should_auto_switch = (
+                ready
+                and playing
+                and self.active_mode == "mock"
+                and not self._user_pinned_mock
+                and not self._auto_switch_attempted_online
+                and not self._is_mission_active()
+            )
+
+        auto_switched_now = False
+        if should_auto_switch:
+            with self._lock:
+                self._auto_switch_attempted_online = True
+            res = self.switch_mode("isaac", actor="system_auto", manual=False)
+            if res.get("robot_connected"):
+                with self._lock:
+                    self._auto_switched = True
+                auto_switched_now = True
+
+        return {
+            "connected": True,
+            "ready": ready,
+            "playing": playing,
+            "launching": False,
+            "auto_switched": auto_switched_now,
+        }
+
+    def launch_isaac_sim(self, actor: str | None = None) -> dict[str, Any]:
+        """Launch start_factory_v2.bat in a separate visible console if Kit 8227 is not running."""
+        user_actor = actor or self.db.get_active_user()["username"]
+        probe = self.probe_isaac_sim(timeout_s=0.35)
+        if probe["connected"]:
+            with self._lock:
+                self._isaac_launching = False
+                self._isaac_launch_started_ts = 0.0
+            return {
+                "ok": True,
+                "already_running": True,
+                "launching": False,
+                "message": f"Isaac Sim 6.1 ({self.isaac_port}) уже запущен",
+            }
+
+        bat_path = REPO_ROOT / "start_factory_v2.bat"
+        with self._lock:
+            if self._is_isaac_launching_unlocked():
+                return {
+                    "ok": True,
+                    "already_running": False,
+                    "launching": True,
+                    "message": "Запускается NVIDIA Isaac Sim 6.1 (Factory V2)…",
+                }
+            if not bat_path.is_file():
+                return {
+                    "ok": False,
+                    "already_running": False,
+                    "launching": False,
+                    "message": f"Скрипт запуска не найден: {bat_path}",
+                }
+
+            creationflags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+            try:
+                subprocess.Popen(
+                    ["cmd.exe", "/c", str(bat_path)],
+                    cwd=str(REPO_ROOT),
+                    close_fds=True,
+                    creationflags=creationflags,
+                )
+            except OSError as exc:
+                self._isaac_launching = False
+                self._isaac_launch_started_ts = 0.0
+                return {
+                    "ok": False,
+                    "already_running": False,
+                    "launching": False,
+                    "message": f"Не удалось запустить NVIDIA Isaac Sim 6.1: {exc}",
+                }
+
+            self._isaac_launching = True
+            self._isaac_launch_started_ts = time.monotonic()
+            self._user_pinned_mock = False
+            self._auto_switch_attempted_online = False
+
+        msg = "Запускается NVIDIA Isaac Sim 6.1 (Factory V2)…"
+        self.db.record_event(
+            category="operator",
+            severity="info",
+            code="OPERATOR_ISAAC_LAUNCH",
+            message=msg,
+            actor=user_actor,
+            payload={"script": str(bat_path), "port": self.isaac_port},
+            bypass_fault=True,
+        )
+        return {
+            "ok": True,
+            "already_running": False,
+            "launching": True,
+            "message": msg,
+        }
 
     def probe_isaac_sim(self, timeout_s: float = 0.35) -> dict[str, Any]:
         """Non-destructive TCP socket probe to Isaac Sim remote bridge port (8227)."""
@@ -123,6 +399,13 @@ class SystemManager:
             connected = False
         with self._lock:
             self._isaac_connected = connected
+            if connected:
+                self._isaac_launching = False
+                self._isaac_launch_started_ts = 0.0
+            else:
+                self._isaac_ready = False
+                self._isaac_playing = False
+                self._isaac_direct_walk_ready = False
         return {
             "connected": connected,
             "host": self.isaac_host,
@@ -411,17 +694,11 @@ class SystemManager:
         }
 
     def get_isaac_status(self) -> dict[str, Any]:
-        """Return live Isaac Sim connection, worker patrol, and last instrument sync status."""
-        with self._lock:
-            return {
-                "connected": self._isaac_connected,
-                "host": self.isaac_host,
-                "port": self.isaac_port,
-                "scene": "factory_v2",
-                "active_mode": self.active_mode,
-                "worker": dict(self._worker_state),
-                "last_sync": dict(self._last_instrument_sync) if self._last_instrument_sync else None,
-            }
+        """Return live Isaac Sim connection, readiness, worker patrol, and last instrument sync status."""
+        status = self.get_status()
+        isaac_block = dict(status["isaac_sim"])
+        isaac_block["active_mode"] = status["active_mode"]
+        return isaac_block
 
     def _auto_sync_mission_instruments(
         self,
@@ -434,7 +711,11 @@ class SystemManager:
     ) -> dict[str, Any] | None:
         """Auto-sync mission readings to live 3D Isaac Sim whenever active_mode == 'isaac'."""
         with self._lock:
-            if self.active_mode != "isaac":
+            is_isaac = (
+                self.active_mode == "isaac"
+                or getattr(self.mission_manager.adapter, "mode_name", "") == "isaac"
+            )
+            if not is_isaac:
                 return None
         return self.sync_isaac_instruments(
             sim_mode=sim_mode,
@@ -456,7 +737,11 @@ class SystemManager:
     ) -> dict[str, Any] | None:
         """Auto-start/stop 3D Worker01 patrol when active_mode == 'isaac'."""
         with self._lock:
-            if self.active_mode != "isaac":
+            is_isaac = (
+                self.active_mode == "isaac"
+                or getattr(self.mission_manager.adapter, "mode_name", "") == "isaac"
+            )
+            if not is_isaac:
                 return None
             if only_if_running and not self._worker_state.get("running", False):
                 return None
@@ -729,7 +1014,13 @@ class SystemManager:
             "message": "Стек ROS 2 Nav2 (WSL2) остановлен",
         }
 
-    def switch_mode(self, mode: str, actor: str | None = None) -> dict[str, Any]:
+    def switch_mode(
+        self,
+        mode: str,
+        actor: str | None = None,
+        *,
+        manual: bool = False,
+    ) -> dict[str, Any]:
         if mode not in ("mock", "isaac", "real_go2_edu"):
             raise ValueError(f"Unsupported mode: {mode!r}")
         user_actor = actor or self.db.get_active_user()["username"]
@@ -737,25 +1028,59 @@ class SystemManager:
         connected = False
 
         with self._lock:
+            prev_adapter = self.mission_manager.adapter
             if mode == "mock":
+                if (
+                    prev_adapter is not self.mock_adapter
+                    and getattr(prev_adapter, "mode_name", "") == "isaac"
+                    and callable(getattr(prev_adapter, "disconnect", None))
+                ):
+                    try:
+                        prev_adapter.disconnect()
+                    except Exception:
+                        pass
                 self.mission_manager.set_adapter(self.mock_adapter)
                 self.mock_adapter.connect()
                 connected = True
+                if manual:
+                    self._user_pinned_mock = True
+                self._auto_switched = False
                 note = "Активирован автономный демонстрационный стенд (MockGo2Adapter)"
             elif mode == "isaac":
+                self._user_pinned_mock = False
                 probe = self.probe_isaac_sim()
                 adapter = self._load_optional_adapter("isaac")
                 if adapter is not None:
                     self.mission_manager.set_adapter(adapter)
                     connected = bool(adapter.connect()) if probe["connected"] else False
                     if connected:
+                        self._isaac_connected = True
+                        self._isaac_launching = False
+                        self._isaac_launch_started_ts = 0.0
+                        self._isaac_ready = bool(getattr(adapter, "isaac_ready", self._isaac_ready))
+                        self._isaac_playing = bool(getattr(adapter, "isaac_playing", self._isaac_playing))
+                        if hasattr(adapter, "direct_walk_ready"):
+                            self._isaac_direct_walk_ready = bool(getattr(adapter, "direct_walk_ready"))
+                        else:
+                            self._isaac_direct_walk_ready = bool(self._isaac_ready or True)
+                        self._isaac_camera_http_port = int(
+                            getattr(adapter, "camera_http_port", self._isaac_camera_http_port)
+                        )
+                        self._isaac_walk_status = str(
+                            getattr(adapter, "walk_status", self._isaac_walk_status)
+                        )
+                        if manual:
+                            self._auto_switched = False
                         nav2_ready = bool(getattr(adapter, "nav2_available", False))
                         note = (
-                            f"Подключено к NVIDIA Isaac Sim 6.1 ({self.isaac_port}) + ROS 2 Nav2"
+                            "Подключено к живому Isaac Sim 6.1 (ROS 2 Nav2 + живая 3D PTZ-камера)"
                             if nav2_ready
-                            else f"Подключено к NVIDIA Isaac Sim 6.1 ({self.isaac_port}); ROS 2 Nav2 ожидает запуска"
+                            else "Подключено к живому Isaac Sim 6.1 (прямая походка robot_lab + живая 3D PTZ-камера)"
                         )
                     else:
+                        self._isaac_ready = False
+                        self._isaac_playing = False
+                        self._isaac_direct_walk_ready = False
                         note = f"Профиль Isaac Sim выбран, но Kit (порт {self.isaac_port}) не отвечает"
                 else:
                     # Keep mock adapter underneath so telemetry stays safe while mode flag reflects choice
@@ -775,13 +1100,18 @@ class SystemManager:
             self.active_mode = mode
 
         self.db.update_settings({"active_mode": mode}, actor=user_actor)
+        is_auto = (not manual) and user_actor == "system_auto"
         self.db.record_event(
-            category="operator",
+            category="system" if is_auto else "operator",
             severity="info",
-            code="OPERATOR_MODE_SWITCH",
-            message=f"Режим работы переключён на '{mode}': {note}",
+            code="SYSTEM_AUTO_MODE_SWITCH" if is_auto else "OPERATOR_MODE_SWITCH",
+            message=(
+                f"Автоматическое переключение в режим '{mode}': {note}"
+                if is_auto
+                else f"Режим работы переключён на '{mode}': {note}"
+            ),
             actor=user_actor,
-            payload={"mode": mode, "connected": connected},
+            payload={"mode": mode, "connected": connected, "manual": manual, "auto_switched": is_auto},
             bypass_fault=True,
         )
         return {
@@ -846,21 +1176,46 @@ class SystemManager:
                 ros2_message = "Навигация (Nav2)"
             mode = self.active_mode
             isaac_conn = self._isaac_connected
+            isaac_ready = self._isaac_ready if isaac_conn else False
+            isaac_playing = self._isaac_playing if isaac_conn else False
+            isaac_launching = False if isaac_conn else self._is_isaac_launching_unlocked()
+            direct_walk_ready = self._isaac_direct_walk_ready if isaac_conn else False
+            camera_http_port = self._isaac_camera_http_port
+            walk_status = self._isaac_walk_status if isaac_conn else "idle"
+            user_pinned_mock = self._user_pinned_mock
+            auto_switched = self._auto_switched
             last_adapter_err = self._last_adapter_error
             worker_state = dict(self._worker_state)
             last_sync = dict(self._last_instrument_sync) if self._last_instrument_sync else None
-        telem = self.mission_manager.adapter.get_telemetry()
+
+        adapter = self.mission_manager.adapter
+        if isaac_conn and getattr(adapter, "mode_name", "") == "isaac":
+            isaac_ready = bool(getattr(adapter, "isaac_ready", isaac_ready))
+            isaac_playing = bool(getattr(adapter, "isaac_playing", isaac_playing))
+            direct_walk_ready = bool(getattr(adapter, "direct_walk_ready", direct_walk_ready))
+            camera_http_port = int(getattr(adapter, "camera_http_port", camera_http_port))
+            walk_status = str(getattr(adapter, "walk_status", walk_status))
+
+        telem = adapter.get_telemetry()
         if mode == "mock":
             robot_conn = bool(telem.connected)
         elif mode == "isaac":
-            robot_conn = bool(telem.connected or isaac_conn)
+            robot_conn = bool(isaac_conn and getattr(adapter, "mode_name", "") == "isaac" and telem.connected)
         else:
-            robot_conn = bool(telem.connected and mode == getattr(self.mission_manager.adapter, "mode_name", ""))
+            robot_conn = bool(telem.connected and mode == getattr(adapter, "mode_name", ""))
         return {
             "backend": {"ok": True, "version": BACKEND_VERSION},
             "cv": get_cv_runtime_stats(),
             "isaac_sim": {
                 "connected": isaac_conn,
+                "ready": isaac_ready,
+                "playing": isaac_playing,
+                "launching": isaac_launching,
+                "direct_walk_ready": direct_walk_ready,
+                "camera_http_port": camera_http_port,
+                "walk_status": walk_status,
+                "user_pinned_mock": user_pinned_mock,
+                "auto_switched": auto_switched,
                 "host": self.isaac_host,
                 "port": self.isaac_port,
                 "scene": "factory_v2",
@@ -885,7 +1240,17 @@ class SystemManager:
         }
 
     def shutdown(self) -> None:
+        self._monitor_stop_event.set()
+        mon = self._monitor_thread
+        if mon is not None and mon.is_alive():
+            mon.join(timeout=2.0)
         with self._lock:
+            isaac_adapter = self._extra_adapters.get("isaac")
+            if isaac_adapter is not None and callable(getattr(isaac_adapter, "disconnect", None)):
+                try:
+                    isaac_adapter.disconnect()
+                except Exception:
+                    pass
             for attr in ("_nav2_proc", "_relay_proc"):
                 proc = getattr(self, attr)
                 if proc is not None and proc.poll() is None:

@@ -106,8 +106,23 @@ export interface IsaacWorkerResponse {
   detail: string;
 }
 
+export interface IsaacLaunchResponse {
+  ok: boolean;
+  already_running: boolean;
+  launching: boolean;
+  message: string;
+}
+
 export interface IsaacLiveStatus {
   connected: boolean;
+  ready?: boolean;
+  playing?: boolean;
+  launching?: boolean;
+  direct_walk_ready?: boolean;
+  camera_http_port?: number;
+  walk_status?: string;
+  user_pinned_mock?: boolean;
+  auto_switched?: boolean;
   host: string;
   port: number;
   scene: string;
@@ -121,6 +136,14 @@ export interface SystemStatus {
   cv: { ok: boolean; engine: string; avg_ms: number };
   isaac_sim: {
     connected: boolean;
+    ready?: boolean;
+    playing?: boolean;
+    launching?: boolean;
+    direct_walk_ready?: boolean;
+    camera_http_port?: number;
+    walk_status?: string;
+    user_pinned_mock?: boolean;
+    auto_switched?: boolean;
     host: string;
     port: number;
     scene: string;
