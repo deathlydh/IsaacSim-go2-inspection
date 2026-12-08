@@ -1,23 +1,23 @@
 {
   "schema_version": 3,
-  "generated_utc": "2026-12-08T11:03:32Z",
+  "generated_utc": "2026-12-08T11:24:40Z",
   "seed": 2026,
   "num_frames": 320,
   "num_instruments_evaluated": 1280,
   "overall": {
     "readable_instruments": 1088,
-    "readable_accurate": 1082,
-    "readable_accuracy_pct": 99.45,
-    "readable_refusals": 6,
+    "readable_accurate": 1086,
+    "readable_accuracy_pct": 99.82,
+    "readable_refusals": 2,
     "analog_readable": 296,
     "analog_ok": 296,
     "analog_accurate": 296,
     "analog_mae_c": 0.329,
     "analog_nmae_pct": 0.274,
     "digital_readable": 792,
-    "digital_ok": 786,
-    "digital_exact": 786,
-    "digital_exact_match_pct": 99.24,
+    "digital_ok": 790,
+    "digital_exact": 790,
+    "digital_exact_match_pct": 99.75,
     "defective_instruments": 192,
     "defective_false_reads": 0,
     "defective_false_confident": 0,
@@ -28,8 +28,8 @@
     "fallback_frames": 16,
     "fallback_aligned": 16,
     "fallback_accuracy_pct": 100.0,
-    "avg_runtime_ms": 30.01,
-    "p95_runtime_ms": 54.42
+    "avg_runtime_ms": 31.96,
+    "p95_runtime_ms": 60.03
   },
   "targets_met": {
     "readable_accuracy_gte_97pct": true,
@@ -58,16 +58,16 @@
     },
     "humidity": {
       "readable": 296,
-      "ok": 295,
-      "accurate": 295,
+      "ok": 296,
+      "accurate": 296,
       "defective": 24,
       "false_reads": 0,
       "false_confident": 0
     },
     "carbon_dioxide": {
       "readable": 248,
-      "ok": 243,
-      "accurate": 243,
+      "ok": 246,
+      "accurate": 246,
       "defective": 72,
       "false_reads": 0,
       "false_confident": 0
@@ -79,7 +79,7 @@
       "rejected": 22,
       "false_read": 0,
       "false_confident": 0,
-      "exact_error_match": 13
+      "exact_error_match": 9
     },
     "display_defect": {
       "total": 26,
@@ -93,7 +93,7 @@
       "rejected": 22,
       "false_read": 0,
       "false_confident": 0,
-      "exact_error_match": 21
+      "exact_error_match": 22
     },
     "glare": {
       "total": 27,
@@ -107,19 +107,19 @@
       "rejected": 95,
       "false_read": 0,
       "false_confident": 0,
-      "exact_error_match": 13
+      "exact_error_match": 76
     }
   },
   "per_lighting": {
     "normal": {
       "readable": 728,
-      "accurate": 725,
+      "accurate": 727,
       "defective": 128,
       "false_confident": 0
     },
     "challenging": {
       "readable": 360,
-      "accurate": 357,
+      "accurate": 359,
       "defective": 64,
       "false_confident": 0
     }
@@ -139,36 +139,12 @@
     {
       "idx": 89,
       "station": "P02",
-      "inst": "H",
-      "kind": "readable_refusal",
-      "error": "occluded",
-      "truth": 39.6,
-      "yaw": 17.5,
-      "pitch": -9.0,
-      "light": "challenging",
-      "occlude_tag": false
-    },
-    {
-      "idx": 89,
-      "station": "P02",
       "inst": "C",
       "kind": "readable_refusal",
       "error": "digit_ambiguous",
       "truth": 840.0,
       "yaw": 17.5,
       "pitch": -9.0,
-      "light": "challenging",
-      "occlude_tag": false
-    },
-    {
-      "idx": 197,
-      "station": "E02",
-      "inst": "C",
-      "kind": "readable_refusal",
-      "error": "digit_ambiguous",
-      "truth": 865.0,
-      "yaw": -7.7,
-      "pitch": 8.6,
       "light": "challenging",
       "occlude_tag": false
     },
@@ -181,30 +157,6 @@
       "truth": 1143.0,
       "yaw": 20.0,
       "pitch": -4.2,
-      "light": "normal",
-      "occlude_tag": false
-    },
-    {
-      "idx": 298,
-      "station": "P03",
-      "inst": "C",
-      "kind": "readable_refusal",
-      "error": "digit_ambiguous",
-      "truth": 1448.0,
-      "yaw": 6.6,
-      "pitch": 4.1,
-      "light": "normal",
-      "occlude_tag": true
-    },
-    {
-      "idx": 312,
-      "station": "P01",
-      "inst": "C",
-      "kind": "readable_refusal",
-      "error": "digit_ambiguous",
-      "truth": 480.0,
-      "yaw": 19.7,
-      "pitch": 5.8,
       "light": "normal",
       "occlude_tag": false
     }
