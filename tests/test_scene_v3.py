@@ -20,12 +20,18 @@ if str(ROOT / "tools/isaac") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools/isaac"))
 
 from humanoid_actor import (  # noqa: E402
+    CHARACTER_USD_URL,
     CROSSING_X,
     CROSSING_Y_BLOCK,
+    IDLE_ANIM_USD_URL,
     LIDAR_COLLIDER_Z_MAX,
     LIDAR_COLLIDER_Z_MIN,
     NorthAisleCrossingAnimator,
+    SKELETON_REL_PATH,
+    WALK_ANIM_USD_URL,
     WORKER_HEIGHT_M,
+    WORKER_PRIM_PATH,
+    set_worker_animation,
 )
 from sim.instrument_simulator import (  # noqa: E402
     APRILTAG_CORNERS_UV_M,
@@ -42,8 +48,8 @@ from sim.instrument_simulator import (  # noqa: E402
 def _try_import_pxr():
     """Import pxr either from current PYTHONPATH or Isaac Sim's offline omni.usd.libs."""
     try:
-        from pxr import Usd, UsdGeom, UsdPhysics, UsdShade
-        return Usd, UsdGeom, UsdPhysics, UsdShade
+        from pxr import Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, UsdSkel
+        return Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, UsdSkel
     except ImportError:
         ext_root = Path(r"D:\isaacsim\extscache")
         if ext_root.is_dir():
@@ -56,8 +62,8 @@ def _try_import_pxr():
                 if bin_dir.is_dir() and hasattr(os, "add_dll_directory"):
                     os.add_dll_directory(str(bin_dir))
                 try:
-                    from pxr import Usd, UsdGeom, UsdPhysics, UsdShade
-                    return Usd, UsdGeom, UsdPhysics, UsdShade
+                    from pxr import Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, UsdSkel
+                    return Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, UsdSkel
                 except ImportError:
                     return None
         return None
@@ -321,18 +327,62 @@ class TestSceneV3AssetsAndUSD(unittest.TestCase):
         pxr_mods = _try_import_pxr()
         if pxr_mods is None:
             self.skipTest("OpenUSD pxr not available on current Python path")
-        Usd, UsdGeom, UsdPhysics, UsdShade = pxr_mods
+        Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, UsdSkel = pxr_mods
         stage = Usd.Stage.Open(str(ROOT / "scenes/factory_v2.usda"))
         self.assertIsNotNone(stage)
-        # Zero raw Cylinder primitives in our scene geometry
+        # Zero raw Cylinder primitives in our authored scene geometry
         raw_cyls = [
             str(p.GetPath()) for p in stage.Traverse()
-            if p.GetTypeName() == "Cylinder" and not str(p.GetPath()).startswith("/World/Props/")
+            if p.GetTypeName() == "Cylinder"
+            and not str(p.GetPath()).startswith("/World/Props/")
+            and not str(p.GetPath()).startswith(f"{WORKER_PRIM_PATH}/Character/")
         ]
         self.assertEqual(raw_cyls, [])
         # Worker collider spans LiDAR Z plane
-        worker_col = stage.GetPrimAtPath("/World/Actors/Worker01/LidarCollider")
+        worker_col = stage.GetPrimAtPath(f"{WORKER_PRIM_PATH}/LidarCollider")
         self.assertTrue(worker_col and worker_col.HasAPI(UsdPhysics.CollisionAPI))
+        # Worker references official NVIDIA construction worker USD and binds Idle/Walk SkelAnimations
+        char_prim = stage.GetPrimAtPath(f"{WORKER_PRIM_PATH}/Character")
+        self.assertTrue(char_prim and char_prim.IsValid())
+        ref_urls = [
+            ref.assetPath
+            for spec in char_prim.GetPrimStack()
+            for ref in spec.referenceList.GetAddedOrExplicitItems()
+        ]
+        self.assertIn(CHARACTER_USD_URL, ref_urls)
+        idle_anim = stage.GetPrimAtPath(f"{WORKER_PRIM_PATH}/Animations/Idle")
+        walk_anim = stage.GetPrimAtPath(f"{WORKER_PRIM_PATH}/Animations/Walk")
+        self.assertEqual(idle_anim.GetTypeName(), "SkelAnimation")
+        self.assertEqual(walk_anim.GetTypeName(), "SkelAnimation")
+        self.assertEqual(idle_anim.GetAttribute("inspection:sourceAnimationUrl").Get(), IDLE_ANIM_USD_URL)
+        self.assertEqual(walk_anim.GetAttribute("inspection:sourceAnimationUrl").Get(), WALK_ANIM_USD_URL)
+        skel_prim = stage.GetPrimAtPath(f"{WORKER_PRIM_PATH}/{SKELETON_REL_PATH}")
+        self.assertTrue(skel_prim and skel_prim.HasAPI(UsdSkel.BindingAPI))
+        self.assertEqual(
+            [str(p) for p in UsdSkel.BindingAPI(skel_prim).GetAnimationSourceRel().GetTargets()],
+            [f"{WORKER_PRIM_PATH}/Animations/Idle"],
+        )
+        set_worker_animation(stage, "walk")
+        self.assertEqual(
+            [str(p) for p in UsdSkel.BindingAPI(skel_prim).GetAnimationSourceRel().GetTargets()],
+            [f"{WORKER_PRIM_PATH}/Animations/Walk"],
+        )
+        set_worker_animation(stage, "idle")
+        # Ambient DomeLight + ceiling Uplight & CeilingWash contrast between normal and challenging lighting
+        world = stage.GetDefaultPrim()
+        lset = world.GetVariantSet("lighting")
+        lset.SetVariantSelection("normal")
+        dome_norm = UsdLux.DomeLight(stage.GetPrimAtPath("/World/Fixtures/AmbientDome")).GetIntensityAttr().Get()
+        up_norm = UsdLux.RectLight(stage.GetPrimAtPath("/World/Fixtures/Uplight0")).GetIntensityAttr().Get()
+        wash_norm = UsdLux.RectLight(stage.GetPrimAtPath("/World/Fixtures/CeilingWash0")).GetIntensityAttr().Get()
+        lset.SetVariantSelection("challenging")
+        dome_chal = UsdLux.DomeLight(stage.GetPrimAtPath("/World/Fixtures/AmbientDome")).GetIntensityAttr().Get()
+        up_chal = UsdLux.RectLight(stage.GetPrimAtPath("/World/Fixtures/Uplight0")).GetIntensityAttr().Get()
+        wash_chal = UsdLux.RectLight(stage.GetPrimAtPath("/World/Fixtures/CeilingWash0")).GetIntensityAttr().Get()
+        lset.SetVariantSelection("normal")
+        self.assertGreater(dome_norm, dome_chal * 3.0)
+        self.assertGreater(up_norm, up_chal * 5.0)
+        self.assertGreater(wash_norm, wash_chal * 10.0)
         # Spot-check AprilTag, NeedlePivot, and digital Reading on P01
         self.assertTrue(stage.GetPrimAtPath("/World/Stations/P01/AprilTag"))
         self.assertTrue(stage.GetPrimAtPath("/World/Stations/P01/P01T/NeedlePivot/Needle"))

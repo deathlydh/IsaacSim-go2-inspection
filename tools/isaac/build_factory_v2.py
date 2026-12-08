@@ -515,13 +515,51 @@ class Scene:
         self.variant("lighting", ("normal", "challenging"), self.lighting)
 
     def lighting(self, option):
+        normal = option == "normal"
+
+        # Soft ambient dome fill: cool-neutral industrial daylight in normal mode, dim warm in challenging mode.
+        dome = UsdLux.DomeLight.Define(self.stage, "/World/Fixtures/AmbientDome")
+        dome.CreateIntensityAttr(200.0 if normal else 18.0)
+        dome.CreateColorAttr((0.94, 0.97, 1.0) if normal else (1.0, 0.78, 0.52))
+        UsdLux.LightAPI(dome.GetPrim()).CreateSpecularAttr(0.06 if normal else 0.03)
+
         for i, (x, y) in enumerate(self.fixture_positions()):
+            # Primary downward high-bay luminaire
             light = UsdLux.RectLight.Define(self.stage, f"/World/Fixtures/Array{i}")
             light.CreateWidthAttr(2.48)
             light.CreateHeightAttr(.31)
             light.CreateNormalizeAttr(True)
-            light.CreateIntensityAttr(16600 if option == "normal" else 8600)
+            light.CreateIntensityAttr(16600 if normal else 7600)
+            light.CreateColorAttr((0.97, 0.99, 1.0) if normal else (1.0, 0.80, 0.56))
             UsdGeom.XformCommonAPI(light).SetTranslate((x, y, 5.08))
+
+            # Industrial high-bay uplight bounce above housing (points strictly +Z toward roof, trusses & purlins)
+            up_light = UsdLux.RectLight.Define(self.stage, f"/World/Fixtures/Uplight{i}")
+            up_light.CreateWidthAttr(2.48)
+            up_light.CreateHeightAttr(.31)
+            up_light.CreateNormalizeAttr(True)
+            up_light.CreateIntensityAttr(14000 if normal else 260)
+            up_light.CreateColorAttr((0.95, 0.98, 1.0) if normal else (1.0, 0.74, 0.45))
+            UsdLux.LightAPI(up_light.GetPrim()).CreateSpecularAttr(0.30 if normal else 0.08)
+            up_xf = UsdGeom.XformCommonAPI(up_light)
+            up_xf.SetTranslate((x, y, 5.26))
+            up_xf.SetRotate((180.0, 0.0, 0.0))
+
+        # Wide soft upward ceiling-wash bays at z=5.22 (above Plan z=4.91 and Overview z=5.10, pointing strictly +Z):
+        # bathes the corrugated ceiling, steel trusses, purlins, hangers & upper walls evenly with zero downward glare!
+        wash_positions = [(wx, wy) for wx in (-11.2, 0.0, 11.2) for wy in (-5.2, 5.2)]
+        for k, (wx, wy) in enumerate(wash_positions):
+            wash = UsdLux.RectLight.Define(self.stage, f"/World/Fixtures/CeilingWash{k}")
+            wash.CreateWidthAttr(9.5)
+            wash.CreateHeightAttr(8.5)
+            wash.CreateNormalizeAttr(True)
+            wash.CreateIntensityAttr(48000 if normal else 650)
+            wash.CreateColorAttr((0.95, 0.98, 1.0) if normal else (1.0, 0.76, 0.48))
+            UsdLux.LightAPI(wash.GetPrim()).CreateSpecularAttr(0.28 if normal else 0.06)
+            w_xf = UsdGeom.XformCommonAPI(wash)
+            w_xf.SetTranslate((wx, wy, 5.22))
+            w_xf.SetRotate((180.0, 0.0, 0.0))
+
         for s in STATIONS:
             if not self.task_lights:
                 continue
@@ -529,13 +567,13 @@ class Scene:
             light.CreateWidthAttr(.14)
             light.CreateHeightAttr(1.24)
             light.CreateNormalizeAttr(True)
-            light.CreateIntensityAttr(840 if option == "normal" else 265)
+            light.CreateIntensityAttr(840 if normal else 310)
             api = UsdLux.LightAPI(light.GetPrim())
             api.CreateSpecularAttr(.08)
             shaping = UsdLux.ShapingAPI.Apply(light.GetPrim())
             shaping.CreateShapingConeAngleAttr(63)
             shaping.CreateShapingConeSoftnessAttr(.55)
-            if option == "challenging":
+            if not normal:
                 light.CreateColorAttr((1, .75, .47))
             transform = UsdGeom.XformCommonAPI(light)
             transform.SetTranslate((*s.world(-.367), 1.357))
