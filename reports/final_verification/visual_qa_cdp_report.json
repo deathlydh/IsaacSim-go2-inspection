@@ -1,0 +1,122 @@
+{
+  "base_url": "http://127.0.0.1:8000",
+  "screenshots": {
+    "ui_01_overview.png": 277446,
+    "ui_02_map.png": 279282,
+    "ui_03_mission_editor.png": 265322,
+    "ui_04_active_mission.png": 552753,
+    "ui_05_results.png": 291331,
+    "ui_06_history.png": 272376,
+    "ui_07_reports.png": 214046,
+    "ui_08_settings.png": 207905,
+    "ui_09_demo_drawer.png": 259941
+  },
+  "views": [
+    {
+      "imgCount": 1,
+      "brokenImgs": [],
+      "canvases": [
+        {
+          "w": 645,
+          "h": 320
+        }
+      ],
+      "rechartsSvgs": 0,
+      "bodyTextLen": 2111,
+      "horizontalOverflow": false,
+      "view": "overview"
+    },
+    {
+      "imgCount": 1,
+      "brokenImgs": [],
+      "canvases": [
+        {
+          "w": 830,
+          "h": 664
+        }
+      ],
+      "rechartsSvgs": 0,
+      "bodyTextLen": 1106,
+      "horizontalOverflow": false,
+      "view": "map"
+    },
+    {
+      "imgCount": 0,
+      "brokenImgs": [],
+      "canvases": [
+        {
+          "w": 750,
+          "h": 310
+        }
+      ],
+      "rechartsSvgs": 0,
+      "bodyTextLen": 1927,
+      "horizontalOverflow": false,
+      "view": "editor"
+    },
+    {
+      "imgCount": 2,
+      "brokenImgs": [],
+      "canvases": [],
+      "rechartsSvgs": 0,
+      "bodyTextLen": 2378,
+      "horizontalOverflow": false,
+      "view": "active_mission"
+    },
+    {
+      "imgCount": 132,
+      "brokenImgs": [],
+      "canvases": [],
+      "rechartsSvgs": 0,
+      "bodyTextLen": 16595,
+      "horizontalOverflow": false,
+      "view": "results"
+    },
+    {
+      "imgCount": 2,
+      "brokenImgs": [],
+      "canvases": [],
+      "rechartsSvgs": 1,
+      "bodyTextLen": 2422,
+      "horizontalOverflow": false,
+      "view": "history"
+    },
+    {
+      "imgCount": 64,
+      "brokenImgs": [],
+      "canvases": [],
+      "rechartsSvgs": 0,
+      "bodyTextLen": 7299,
+      "horizontalOverflow": false,
+      "view": "reports"
+    },
+    {
+      "imgCount": 0,
+      "brokenImgs": [],
+      "canvases": [],
+      "rechartsSvgs": 0,
+      "bodyTextLen": 2148,
+      "horizontalOverflow": false,
+      "view": "settings"
+    },
+    {
+      "imgCount": 1,
+      "brokenImgs": [],
+      "canvases": [
+        {
+          "w": 645,
+          "h": 320
+        }
+      ],
+      "rechartsSvgs": 0,
+      "bodyTextLen": 5718,
+      "horizontalOverflow": false,
+      "view": "demo_drawer"
+    }
+  ],
+  "console_errors": [],
+  "js_exceptions": [],
+  "http_errors": [],
+  "loading_failures": [],
+  "ok": true
+}

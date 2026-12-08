@@ -1,0 +1,125 @@
+{
+  "checks": {
+    "system_status": {
+      "ok": true,
+      "version": "3.0.0",
+      "active_mode": "mock",
+      "cv_engine": "apriltag_opencv",
+      "cv_avg_ms": 32.1
+    },
+    "frontend_spa": {
+      "ok": true,
+      "status": 200,
+      "bytes": 1188
+    },
+    "map_and_slam": {
+      "ok": true,
+      "stations": 16,
+      "slam_png_bytes": 8360
+    },
+    "stations_and_instruments": {
+      "ok": true,
+      "stations": 16,
+      "required_instruments": 64,
+      "total_instruments": 72
+    },
+    "seeded_runs": {
+      "ok": true,
+      "m1_status": "completed_success",
+      "m2_status": "completed_with_warnings",
+      "m2_measurements": 64,
+      "sample_annotated_png_bytes": 1270105
+    },
+    "launcher_smoke": {
+      "ok": true,
+      "port": 8019,
+      "spa_served": true
+    }
+  },
+  "scenarios": {
+    "full_normal_realtime": {
+      "ok": true,
+      "mission_id": 3,
+      "status": "completed_success",
+      "completed": 16,
+      "wall_s": 71.9
+    },
+    "tz12_01_human_obstacle": {
+      "ok": true,
+      "stop_dist_m": 1.05,
+      "wait_s": 10.1,
+      "completed": 16
+    },
+    "tz12_02_unreachable_station": {
+      "ok": true,
+      "unreachable": [
+        "P02"
+      ],
+      "completed": 15
+    },
+    "tz12_03_occluded_and_missing": {
+      "ok": true,
+      "R02G": "unreadable",
+      "P01T": "not_found"
+    },
+    "tz12_04_glare_challenging": {
+      "ok": true,
+      "V02H_err": "glare",
+      "E02G_err": "glare"
+    },
+    "tz12_05_threshold_alarm_warning": {
+      "ok": true,
+      "P03G": 26.4,
+      "P04T": 86.6,
+      "E03C": 1280.0
+    },
+    "tz12_06_localization_lost": {
+      "ok": true,
+      "escalated": "intervention_required",
+      "final": "completed_with_warnings"
+    },
+    "tz12_07_db_write_error": {
+      "ok": true,
+      "recovered_unique": 64
+    },
+    "tz12_08_comms_drop_outbox": {
+      "ok": true,
+      "unique_measurements": 64,
+      "outbox_pending": 0
+    },
+    "tz12_09_low_battery_charge": {
+      "ok": true,
+      "completed": 16
+    },
+    "tz12_10_estop_teleop_cancel": {
+      "ok": true,
+      "resume_blocked_code": 409,
+      "final": "cancelled"
+    }
+  },
+  "exports": {
+    "mission_report.pdf": {
+      "ok": true,
+      "bytes": 90947,
+      "header": "%PDF-1.4"
+    },
+    "inspection_report.pdf": {
+      "ok": true,
+      "bytes": 5411296,
+      "header": "%PDF-1.4"
+    },
+    "mission_report.csv": {
+      "ok": true,
+      "bytes": 1237,
+      "rows": 15,
+      "utf8_bom": true
+    },
+    "inspection_report.csv": {
+      "ok": true,
+      "bytes": 12939,
+      "rows": 65,
+      "utf8_bom": true
+    }
+  },
+  "ok": true
+}

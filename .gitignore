@@ -17,10 +17,19 @@ bin/
 *.suo
 compile_commands.json
 
-# Local inspection reports & heavy evaluation dumps
-reports/
+# Local inspection reports & heavy evaluation dumps (keep final_verification tracked)
+reports/*
+!reports/final_verification/
+!reports/final_verification/**
+!reports/scene_v3_preview/
+!reports/cv_v3_eval/
 
-# Heavy local simulation datasets
+# Frontend dependencies & runtime SQLite / media / outbox state
+frontend/node_modules/
+data/*.db
+data/*.db-*
+data/outbox.jsonl
+data/media/
 data/gauges/
 
 # Large screen captures & recordings

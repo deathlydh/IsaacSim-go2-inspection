@@ -1,0 +1,194 @@
+{
+  "live_rtx_p01": {
+    "ok": true,
+    "result": {
+      "station_id": "P01",
+      "tag_id": 9,
+      "tag_detected": true,
+      "homography_ok": true,
+      "detection_method": "apriltag_homography",
+      "processing_ms": 47.43,
+      "frame_quality": {
+        "blur_laplacian": 217.62,
+        "overexposed_ratio": 0.0,
+        "mean_luma": 37.06
+      },
+      "readings": [
+        {
+          "station_id": "P01",
+          "instrument_id": "P01T",
+          "instrument_type": "temperature",
+          "display_kind": "analog",
+          "value": 59.9,
+          "unit": "°C",
+          "bbox": [
+            858,
+            178,
+            197,
+            197
+          ],
+          "confidence": 0.99,
+          "read_status": "ok",
+          "threshold_status": "normal",
+          "error": null,
+          "diagnostics": {
+            "angle_deg": 90.14,
+            "ray_cov": 1.0,
+            "outer_cov": 1.0,
+            "prominence": 1.0,
+            "peak_red": 168.2,
+            "dial_center_img": [
+              956.3,
+              276.8
+            ],
+            "needle_tip_img": [
+              956.5,
+              212.2
+            ],
+            "laplacian_var": 403.17,
+            "norm_laplacian": 572.63,
+            "edge_steepness": 0.569,
+            "dynamic_range": 125.86,
+            "has_glare": false,
+            "clipped_broad_ratio": 0.0,
+            "ring_overexposed_ratio": 0.0,
+            "ring_rel_washed": 0.0015,
+            "dark_feature_contrast": 43.15,
+            "rel_contrast": 0.353
+          }
+        },
+        {
+          "station_id": "P01",
+          "instrument_id": "P01G",
+          "instrument_type": "gas",
+          "display_kind": "digital",
+          "value": 4.0,
+          "unit": "% LEL",
+          "bbox": [
+            648,
+            165,
+            192,
+            220
+          ],
+          "confidence": 0.995,
+          "read_status": "ok",
+          "threshold_status": "normal",
+          "error": null,
+          "diagnostics": {
+            "raw_digits": "040",
+            "per_digit_conf": [
+              0.995,
+              0.995,
+              0.995
+            ],
+            "polarity": "bright_on_dark",
+            "contrast": 208.0,
+            "screen_localized": false,
+            "laplacian_var": 1210.33,
+            "norm_laplacian": 1234.32,
+            "edge_steepness": 0.8727,
+            "dynamic_range": 148.54,
+            "has_glare": false,
+            "broad_glare_ratio": 0.0,
+            "sat_broad_ratio": 0.0,
+            "bg_wash": 5.0
+          }
+        },
+        {
+          "station_id": "P01",
+          "instrument_id": "P01H",
+          "instrument_type": "humidity",
+          "display_kind": "digital",
+          "value": 48.0,
+          "unit": "% RH",
+          "bbox": [
+            437,
+            170,
+            187,
+            210
+          ],
+          "confidence": 0.995,
+          "read_status": "ok",
+          "threshold_status": "normal",
+          "error": null,
+          "diagnostics": {
+            "raw_digits": "480",
+            "per_digit_conf": [
+              0.995,
+              0.995,
+              0.995
+            ],
+            "polarity": "bright_on_dark",
+            "contrast": 207.0,
+            "screen_localized": true,
+            "laplacian_var": 1623.12,
+            "norm_laplacian": 1187.2,
+            "edge_steepness": 0.8666,
+            "dynamic_range": 175.39,
+            "has_glare": false,
+            "broad_glare_ratio": 0.0,
+            "sat_broad_ratio": 0.0,
+            "bg_wash": 6.0
+          }
+        },
+        {
+          "station_id": "P01",
+          "instrument_id": "P01C",
+          "instrument_type": "carbon_dioxide",
+          "display_kind": "digital",
+          "value": 685.0,
+          "unit": "ppm",
+          "bbox": [
+            220,
+            179,
+            193,
+            192
+          ],
+          "confidence": 0.995,
+          "read_status": "ok",
+          "threshold_status": "normal",
+          "error": null,
+          "diagnostics": {
+            "raw_digits": "685",
+            "per_digit_conf": [
+              0.995,
+              0.995,
+              0.995
+            ],
+            "polarity": "bright_on_dark",
+            "contrast": 209.0,
+            "screen_localized": false,
+            "laplacian_var": 2418.65,
+            "norm_laplacian": 1264.77,
+            "edge_steepness": 0.9081,
+            "dynamic_range": 207.43,
+            "has_glare": false,
+            "broad_glare_ratio": 0.0,
+            "sat_broad_ratio": 0.0,
+            "bg_wash": 5.0
+          }
+        }
+      ],
+      "annotated_image_path": "D:\\go2-inspection\\reports\\final_verification\\scene_p01_cv_annotated.png"
+    }
+  },
+  "cross_module_sim": {
+    "frames_tested": 144,
+    "readable_correct": 496,
+    "readable_total": 496,
+    "readable_acc_pct": 100.0,
+    "analog_ok": 124,
+    "analog_total": 124,
+    "analog_nmae_pct": 0.2265,
+    "digital_exact": 372,
+    "digital_total": 372,
+    "digital_exact_pct": 100.0,
+    "defect_false_confident": 0,
+    "defect_total": 80,
+    "defect_false_confident_pct": 0.0,
+    "avg_cpu_ms": 31.13,
+    "p95_cpu_ms": 38.09,
+    "failure_count": 0,
+    "sample_failures": []
+  }
+}
