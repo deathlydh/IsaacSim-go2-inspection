@@ -615,9 +615,9 @@ class TestBackendAPIAndDatabase(unittest.TestCase):
             last_error = None
 
             def execute_python(self, code: str, timeout_s: float | None = None) -> dict:
-                _ = timeout_s
                 executed_snippets.append(code)
                 if "apply_readings_live" in code:
+                    assert timeout_s is not None and timeout_s >= 12.0, f"Expected >=12s timeout, got {timeout_s}"
                     return {
                         "status": "ok",
                         "output": json.dumps({
@@ -629,6 +629,7 @@ class TestBackendAPIAndDatabase(unittest.TestCase):
                         }),
                     }
                 if "start_worker_patrol" in code:
+                    assert timeout_s is not None and timeout_s >= 8.0, f"Expected >=8s timeout, got {timeout_s}"
                     return {
                         "status": "ok",
                         "output": json.dumps({
@@ -642,6 +643,7 @@ class TestBackendAPIAndDatabase(unittest.TestCase):
                         }),
                     }
                 if "stop_worker_patrol" in code:
+                    assert timeout_s is not None and timeout_s >= 8.0, f"Expected >=8s timeout, got {timeout_s}"
                     return {
                         "status": "ok",
                         "output": json.dumps({
@@ -747,6 +749,27 @@ class TestBackendAPIAndDatabase(unittest.TestCase):
             self.assertEqual(r_wo_stop.status_code, 200)
             self.assertFalse(r_wo_stop.json()["running"])
             self.assertEqual(r_wo_stop.json()["mode"], "mock")
+
+            # --- 3. Fast 0.35 s probe short-circuit when real TcpKitClient hits closed ephemeral port (NEVER 8227) ---
+            sys_mgr._kit_client = None
+            orig_port = sys_mgr.isaac_port
+            closed_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            closed_sock.bind(("127.0.0.1", 0))
+            closed_port = closed_sock.getsockname()[1]
+            closed_sock.close()
+            try:
+                sys_mgr.isaac_port = closed_port
+                import time as _time
+
+                t0 = _time.monotonic()
+                r_fast = self.client.post("/api/v1/system/isaac/sync-instruments", json={"seed": 9999})
+                elapsed = _time.monotonic() - t0
+                self.assertEqual(r_fast.status_code, 200)
+                self.assertFalse(r_fast.json()["isaac_synced"])
+                self.assertEqual(r_fast.json()["mode"], "mock")
+                self.assertLess(elapsed, 2.0, f"Offline probe fallback took too long: {elapsed:.2f}s")
+            finally:
+                sys_mgr.isaac_port = orig_port
 
             # Validation errors
             self.assertEqual(

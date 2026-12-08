@@ -148,7 +148,7 @@ class SystemManager:
         readings: dict[str, float] | None = None,
         defects: dict[str, str] | None = None,
         actor: str | None = None,
-        timeout_s: float = 4.0,
+        timeout_s: float = 12.0,
     ) -> dict[str, Any]:
         """Update mock simulator readings and sync live 3D Isaac Sim scene if Kit 8227 is reachable."""
         if sim_mode not in VALID_MODES:
@@ -189,24 +189,34 @@ class SystemManager:
             defects=defects,
             repo_root=REPO_ROOT,
         )
-        kit = self._get_kit_client(timeout_s=min(float(timeout_s), 3.0))
+        eff_timeout = max(0.5, float(timeout_s))
+        kit = self._get_kit_client(timeout_s=eff_timeout)
         isaac_synced = False
         isaac_result: dict[str, Any] | None = None
         kit_error: str | None = None
 
-        try:
-            resp = kit.execute_python(snippet, timeout_s=max(float(timeout_s), 3.0))
-            if isinstance(resp, dict) and resp.get("status") == "ok":
-                parsed = TcpKitClient._parse_json_output(resp)
-                if isinstance(parsed, dict) and parsed.get("ok") is not False:
-                    isaac_synced = True
-                    isaac_result = parsed
+        # Fast 0.35 s reachability probe when using a live TcpKitClient so offline Mock fallback stays instant
+        can_execute = True
+        if self._kit_client is None and isinstance(kit, TcpKitClient):
+            probe = self.probe_isaac_sim(timeout_s=0.35)
+            if not probe.get("connected"):
+                can_execute = False
+                kit_error = f"Isaac Sim port {self.isaac_host}:{self.isaac_port} unreachable"
+
+        if can_execute:
+            try:
+                resp = kit.execute_python(snippet, timeout_s=eff_timeout)
+                if isinstance(resp, dict) and resp.get("status") == "ok":
+                    parsed = TcpKitClient._parse_json_output(resp)
+                    if isinstance(parsed, dict) and parsed.get("ok") is not False:
+                        isaac_synced = True
+                        isaac_result = parsed
+                    else:
+                        kit_error = str((parsed or {}).get("error") or "Некорректный ответ live_scene_controller")
                 else:
-                    kit_error = str((parsed or {}).get("error") or "Некорректный ответ live_scene_controller")
-            else:
-                kit_error = str((resp or {}).get("error") or getattr(kit, "last_error", None) or "Isaac Sim недоступен")
-        except Exception as exc:
-            kit_error = str(exc)
+                    kit_error = str((resp or {}).get("error") or getattr(kit, "last_error", None) or "Isaac Sim недоступен")
+            except Exception as exc:
+                kit_error = str(exc)
 
         if isaac_synced:
             mode = "isaac"
@@ -282,7 +292,7 @@ class SystemManager:
         hold_s: float = 10.5,
         park: bool = True,
         actor: str | None = None,
-        timeout_s: float = 3.5,
+        timeout_s: float = 8.0,
     ) -> dict[str, Any]:
         """Start or stop live 3D Worker01 patrol in Isaac Sim (with graceful Mock fallback)."""
         act = str(action).strip().lower()
@@ -297,24 +307,33 @@ class SystemManager:
             park=bool(park),
             repo_root=REPO_ROOT,
         )
-        kit = self._get_kit_client(timeout_s=min(float(timeout_s), 3.0))
+        eff_timeout = max(0.5, float(timeout_s))
+        kit = self._get_kit_client(timeout_s=eff_timeout)
         isaac_synced = False
         parsed: dict[str, Any] | None = None
         kit_error: str | None = None
 
-        try:
-            resp = kit.execute_python(snippet, timeout_s=max(float(timeout_s), 2.5))
-            if isinstance(resp, dict) and resp.get("status") == "ok":
-                out = TcpKitClient._parse_json_output(resp)
-                if isinstance(out, dict) and out.get("ok") is not False:
-                    isaac_synced = True
-                    parsed = out
+        can_execute = True
+        if self._kit_client is None and isinstance(kit, TcpKitClient):
+            probe = self.probe_isaac_sim(timeout_s=0.35)
+            if not probe.get("connected"):
+                can_execute = False
+                kit_error = f"Isaac Sim port {self.isaac_host}:{self.isaac_port} unreachable"
+
+        if can_execute:
+            try:
+                resp = kit.execute_python(snippet, timeout_s=eff_timeout)
+                if isinstance(resp, dict) and resp.get("status") == "ok":
+                    out = TcpKitClient._parse_json_output(resp)
+                    if isinstance(out, dict) and out.get("ok") is not False:
+                        isaac_synced = True
+                        parsed = out
+                    else:
+                        kit_error = str((out or {}).get("error") or "Некорректный ответ контроллера рабочего")
                 else:
-                    kit_error = str((out or {}).get("error") or "Некорректный ответ контроллера рабочего")
-            else:
-                kit_error = str((resp or {}).get("error") or getattr(kit, "last_error", None) or "Isaac Sim недоступен")
-        except Exception as exc:
-            kit_error = str(exc)
+                    kit_error = str((resp or {}).get("error") or getattr(kit, "last_error", None) or "Isaac Sim недоступен")
+            except Exception as exc:
+                kit_error = str(exc)
 
         if isaac_synced:
             mode = "isaac"
@@ -423,7 +442,7 @@ class SystemManager:
             run_index=run_index,
             readings=readings,
             defects=defects,
-            timeout_s=2.5,
+            timeout_s=12.0,
         )
 
     def _auto_control_worker_patrol(
@@ -446,7 +465,7 @@ class SystemManager:
             loop=loop,
             hold_s=hold_s,
             park=park,
-            timeout_s=2.5,
+            timeout_s=8.0,
         )
 
     def _proc_running(self, proc: subprocess.Popen[Any] | None) -> bool:
