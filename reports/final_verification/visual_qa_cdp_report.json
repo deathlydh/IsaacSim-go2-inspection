@@ -1,128 +1,53 @@
 {
   "base_url": "http://127.0.0.1:8000",
+  "viewport": "1440x900",
   "screenshots": {
-    "ui_01_overview.png": 334684,
-    "ui_02_map.png": 272661,
-    "ui_03_mission_editor.png": 266205,
-    "ui_05_results.png": 301346,
-    "ui_06_history.png": 253417,
-    "ui_07_reports.png": 209777,
-    "ui_08_settings.png": 214763,
-    "ui_04_active_mission.png": 491773,
-    "ui_09_demo_drawer.png": 265012
+    "ui_01_overview.png": 320204,
+    "ui_04_active_mission.png": 505793,
+    "ui_09_demo_drawer.png": 259826
   },
   "views": [
     {
+      "view": "overview",
       "imgCount": 1,
       "brokenImgs": [],
-      "canvases": [
-        {
-          "w": 644,
-          "h": 318
-        }
-      ],
-      "rechartsSvgs": 0,
-      "bodyTextLen": 2111,
+      "bodyTextLen": 2269,
       "horizontalOverflow": false,
-      "view": "overview"
+      "hasRealisticMode": true,
+      "hasNormalMode": true,
+      "hasRandomBtn": true,
+      "hasIsaacControls": false,
+      "hasIsaacConnectedBadge": false,
+      "hasSeedLabel": true
     },
     {
-      "imgCount": 1,
-      "brokenImgs": [],
-      "canvases": [
-        {
-          "w": 828,
-          "h": 663
-        }
-      ],
-      "rechartsSvgs": 0,
-      "bodyTextLen": 1106,
-      "horizontalOverflow": false,
-      "view": "map"
-    },
-    {
-      "imgCount": 0,
-      "brokenImgs": [],
-      "canvases": [
-        {
-          "w": 748,
-          "h": 308
-        }
-      ],
-      "rechartsSvgs": 0,
-      "bodyTextLen": 1927,
-      "horizontalOverflow": false,
-      "view": "editor"
-    },
-    {
-      "imgCount": 2,
-      "brokenImgs": [],
-      "canvases": [],
-      "rechartsSvgs": 0,
-      "bodyTextLen": 2494,
-      "horizontalOverflow": false,
       "view": "active_mission",
-      "capture_state": "obstacle_waiting"
-    },
-    {
-      "imgCount": 128,
-      "brokenImgs": [],
-      "canvases": [],
-      "rechartsSvgs": 0,
-      "bodyTextLen": 16134,
-      "horizontalOverflow": false,
-      "view": "results"
-    },
-    {
       "imgCount": 2,
       "brokenImgs": [],
-      "canvases": [],
-      "rechartsSvgs": 1,
-      "bodyTextLen": 2421,
+      "bodyTextLen": 2843,
       "horizontalOverflow": false,
-      "view": "history"
+      "hasRealisticMode": true,
+      "hasNormalMode": true,
+      "hasRandomBtn": true,
+      "hasIsaacControls": false,
+      "hasIsaacConnectedBadge": false,
+      "hasSeedLabel": true
     },
     {
-      "imgCount": 64,
-      "brokenImgs": [],
-      "canvases": [],
-      "rechartsSvgs": 0,
-      "bodyTextLen": 7243,
-      "horizontalOverflow": false,
-      "view": "reports"
-    },
-    {
-      "imgCount": 0,
-      "brokenImgs": [],
-      "canvases": [],
-      "rechartsSvgs": 0,
-      "bodyTextLen": 2424,
-      "horizontalOverflow": false,
-      "view": "settings",
-      "ros2_controls": {
-        "hasNav": true,
-        "hasMap": true,
-        "hasStop": true
-      }
-    },
-    {
+      "view": "demo_drawer",
       "imgCount": 1,
       "brokenImgs": [],
-      "canvases": [
-        {
-          "w": 644,
-          "h": 318
-        }
-      ],
-      "rechartsSvgs": 0,
-      "bodyTextLen": 5839,
+      "bodyTextLen": 6082,
       "horizontalOverflow": false,
-      "view": "demo_drawer"
+      "hasRealisticMode": true,
+      "hasNormalMode": true,
+      "hasRandomBtn": true,
+      "hasIsaacControls": true,
+      "hasIsaacConnectedBadge": true,
+      "hasSeedLabel": true
     }
   ],
   "console_errors": [],
-  "js_exceptions": [],
-  "http_errors": [],
-  "loading_failures": [],
-  "ok": true
+  "exceptions": [],
+  "http_errors": []
 }
