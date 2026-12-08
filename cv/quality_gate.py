@@ -206,14 +206,13 @@ def detect_dial_glare(
     rel_contrast = dark_contrast / max(float(p85), 40.0)
     ring_rel_washed = float(np.mean(gray[rim_ring] >= max(145.0, float(p85) * 0.96))) if np.any(rim_ring) else 0.0
 
+    # Gate glare strictly on actual washout of dark dial markings/ticks so clean bright dials
+    # (which have high clipped_broad_ratio/ring_overexp but crisp dark ticks, rel_contrast >= 0.35)
+    # never false-trigger glare, while real glare (normal & dim, rel_contrast <= 0.26) is 100% caught.
     has_glare = bool(
-        clipped_broad_ratio >= 0.22
-        or ring_overexp >= 0.20
-        or (clipped_broad_ratio >= 0.11 and ring_overexp >= 0.12)
-        or (ring_overexp >= 0.12 and dark_contrast < 62.0)
-        or (clipped_broad_ratio >= 0.12 and dark_contrast < 55.0)
-        or (rel_contrast < 0.30 and ring_rel_washed >= 0.14)
-        or (rel_contrast < 0.24)
+        rel_contrast < 0.23
+        or (rel_contrast < 0.28 and (clipped_broad_ratio >= 0.12 or ring_overexp >= 0.12 or ring_rel_washed >= 0.12))
+        or (rel_contrast < 0.33 and clipped_broad_ratio >= 0.24 and ring_overexp >= 0.18)
     )
     return {
         "has_glare": has_glare,

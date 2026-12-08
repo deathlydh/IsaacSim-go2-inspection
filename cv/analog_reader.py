@@ -236,26 +236,38 @@ def read_analog_temperature(
     nom_housing_mask = ((xx - nom_cx) ** 2 + (yy - nom_cy) ** 2) <= ((172.0 * scale) ** 2)
     nom_dial_mask = ((xx - nom_cx) ** 2 + (yy - nom_cy) ** 2) <= ((140.0 * scale) ** 2)
 
-    # 1. Check for missing instrument (plain backboard with mounting holes)
+    # 1. Check for missing instrument (plain backboard or recessed bare metallic mounting slot)
     bb_rgb = backboard_rgb if backboard_rgb is not None else np.array([95.0, 100.0, 108.0], dtype=np.float32)
-    # Strided backboard match on nominal housing disk (<0.2 ms)
+    bb_luma = float(0.299 * bb_rgb[0] + 0.587 * bb_rgb[1] + 0.114 * bb_rgb[2])
+    rec_thr = min(48.0, max(26.0, bb_luma * 0.65))
     p_sub = patch[::2, ::2].astype(np.float32)
     diff_bb = p_sub - bb_rgb[None, None, :]
     bg_dist2_sub = np.sum(diff_bb * diff_bb, axis=2)
-    backboard_match = float(np.mean(bg_dist2_sub[nom_housing_mask[::2, ::2]] <= 900.0))
+    hmask_sub = nom_housing_mask[::2, ::2]
+    backboard_match = float(np.mean(bg_dist2_sub[hmask_sub] <= 900.0))
+    backboard_match_48 = float(np.mean(bg_dist2_sub[hmask_sub] <= (rec_thr * rec_thr)))
 
     hsv_patch = cv2.cvtColor(patch, cv2.COLOR_RGB2HSV)
-    bb_luma = float(0.299 * bb_rgb[0] + 0.587 * bb_rgb[1] + 0.114 * bb_rgb[2])
+    hsv_h = hsv_patch[::2, ::2]
+    sat_hi_ratio = float(np.mean((hsv_h[:, :, 1][hmask_sub] >= 85) & (hsv_h[:, :, 2][hmask_sub] >= 65)))
+    bright_ratio = float(np.mean(hsv_h[:, :, 2][hmask_sub] >= 155))
+
     white_dial_px = (hsv_patch[:, :, 2] >= max(100, int(bb_luma + 25))) & (hsv_patch[:, :, 1] <= 112)
     nom_white_ratio = float(np.mean(white_dial_px[nom_dial_mask]))
 
-    if backboard_match >= 0.68 and nom_white_ratio < 0.10:
+    is_missing_slot = (
+        (backboard_match >= 0.68 and nom_white_ratio < 0.12)
+        or (backboard_match_48 >= 0.72 and nom_white_ratio < 0.28 and sat_hi_ratio < 0.06 and bright_ratio < 0.05)
+    )
+    if is_missing_slot:
         return make_rejected_reading(
             station_id, inst_id, spec.instrument_type, spec.display_kind,
             spec.unit, "not_found", "instrument_missing", bbox=orig_bbox,
             diagnostics={
                 "backboard_match": round(backboard_match, 3),
+                "backboard_match_48": round(backboard_match_48, 3),
                 "nom_white_ratio": round(nom_white_ratio, 3),
+                "sat_hi_ratio": round(sat_hi_ratio, 3),
             },
         )
 
@@ -263,17 +275,19 @@ def read_analog_temperature(
     dial = _find_dial_circle(patch, hsv_patch, nom_cx, nom_cy, nom_r)
     if dial is None:
         glare_nom = detect_dial_glare(patch, nom_cx, nom_cy, nom_r)
-        if glare_nom["clipped_broad_ratio"] >= 0.25:
+        if glare_nom["has_glare"] or glare_nom["clipped_broad_ratio"] >= 0.25:
             return make_rejected_reading(
                 station_id, inst_id, spec.instrument_type, spec.display_kind,
                 spec.unit, "unreadable", "glare", bbox=orig_bbox,
                 diagnostics=glare_nom,
             )
-        if backboard_match >= 0.58 and nom_white_ratio < 0.12:
+        if (backboard_match >= 0.58 and nom_white_ratio < 0.14) or (
+            backboard_match_48 >= 0.68 and nom_white_ratio < 0.30 and sat_hi_ratio < 0.06 and bright_ratio < 0.05
+        ):
             return make_rejected_reading(
                 station_id, inst_id, spec.instrument_type, spec.display_kind,
                 spec.unit, "not_found", "instrument_missing", bbox=orig_bbox,
-                diagnostics={"backboard_match": round(backboard_match, 3)},
+                diagnostics={"backboard_match": round(backboard_match, 3), "backboard_match_48": round(backboard_match_48, 3)},
             )
         return make_rejected_reading(
             station_id, inst_id, spec.instrument_type, spec.display_kind,
@@ -338,7 +352,7 @@ def read_analog_temperature(
 
     # 5. Blur check (native unwarped ROI sharpness)
     sharp = measure_roi_sharpness(orig_rgb, refined_orig_bbox)
-    if sharp["norm_laplacian"] < 120.0 or sharp["edge_steepness"] < 0.24:
+    if sharp["norm_laplacian"] < 240.0 or sharp["edge_steepness"] < 0.40:
         return make_rejected_reading(
             station_id, inst_id, spec.instrument_type, spec.display_kind,
             spec.unit, "unreadable", "blur", bbox=refined_orig_bbox,

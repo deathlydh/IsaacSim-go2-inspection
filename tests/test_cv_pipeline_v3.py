@@ -151,8 +151,8 @@ class CvPipelineV3Test(unittest.TestCase):
 
     def test_all_five_defect_classes_rejected_with_zero_substitution(self) -> None:
         values = {"T": 62.4, "G": 14.8, "H": 51.2, "C": 840.0}
-        for defect in ("glare", "occluded", "display_defect", "missing", "blur"):
-            for target_suf in ("T", "G", "H", "C"):
+        for d_idx, defect in enumerate(("glare", "occluded", "display_defect", "missing", "blur")):
+            for t_idx, target_suf in enumerate(("T", "G", "H", "C")):
                 with self.subTest(defect=defect, target=target_suf):
                     frame = render_benchmark_station_frame(
                         station_id="P01",
@@ -160,7 +160,7 @@ class CvPipelineV3Test(unittest.TestCase):
                         defects={target_suf: defect},
                         yaw_deg=8.0,
                         pitch_deg=-4.0,
-                        seed=900 + hash((defect, target_suf)) % 1000,
+                        seed=900 + d_idx * 17 + t_idx * 3,
                     )
                     res = analyze_station_frame(frame)
                     self._assert_contract_schema(res)

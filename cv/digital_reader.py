@@ -216,7 +216,7 @@ def _classify_digit_cell(cell_norm: np.ndarray) -> dict[str, Any]:
             "activations": [round(a, 2) for a in activations],
             "ncc_best": round(ncc_best, 3),
         }
-    if seg_margin < 0.22 or min_on < 0.48 or max_off > 0.34:
+    if seg_margin < 0.22 or min_on < 0.43 or max_off > 0.34:
         return {
             "ok": False,
             "error": "digit_ambiguous",
@@ -229,7 +229,7 @@ def _classify_digit_cell(cell_norm: np.ndarray) -> dict[str, Any]:
     if ncc_digit != bitmask_digit:
         # Allow tie-break ONLY when 7-segment bitmask probes are decisively clear AND template NCC agrees closely
         ncc_of_bm = float(ncc_all[bitmask_digit])
-        if not (seg_margin >= 0.45 and min_on >= 0.65 and ncc_of_bm >= 0.52 and (ncc_best - ncc_of_bm) <= 0.06):
+        if not (seg_margin >= 0.38 and min_on >= 0.43 and ncc_of_bm >= 0.50 and (ncc_best - ncc_of_bm) <= 0.06):
             return {
                 "ok": False,
                 "error": "digit_ambiguous",
@@ -251,8 +251,8 @@ def _classify_digit_cell(cell_norm: np.ndarray) -> dict[str, Any]:
         }
 
     # Calibrated confidence score combining segment clarity, NCC fit, and hole cleanliness
-    c_seg = min(1.0, seg_margin / 0.62)
-    c_ncc = min(1.0, max(0.0, (ncc_best - 0.35) / 0.55))
+    c_seg = min(1.0, seg_margin / 0.54)
+    c_ncc = min(1.0, max(0.0, (ncc_best - 0.25) / 0.55))
     c_hole = max(0.0, 1.0 - max_hole / 0.35)
     conf = float(np.clip(0.50 * c_seg + 0.35 * c_ncc + 0.15 * c_hole, 0.0, 0.995))
 
@@ -289,12 +289,20 @@ def _check_housing_and_screen_presence(
         return {"status": "missing", "reason": "out_of_panel"}
 
     bb = backboard_rgb.astype(np.float32)
+    bb_luma = float(0.299 * bb[0] + 0.587 * bb[1] + 0.114 * bb[2])
+    # Scale recessed-slot distance threshold with lighting so dark OLED screens under dim light
+    # never collide with the dark backboard, while dim recessed mounting slots still match.
+    rec_thr = min(48.0, max(32.0, bb_luma * 0.68))
+    rec_thr2 = rec_thr * rec_thr
+
     diff_h = housing_crop.astype(np.float32) - bb[None, None, :]
     dist2_h = np.sum(diff_h * diff_h, axis=2)
     diff_s = screen_nom_crop.astype(np.float32) - bb[None, None, :]
     dist2_s = np.sum(diff_s * diff_s, axis=2)
     bb_match_housing = float(np.mean(dist2_h <= 900.0))
     bb_match_screen = float(np.mean(dist2_s <= 900.0))
+    bb_match_housing_48 = float(np.mean(dist2_h <= rec_thr2))
+    bb_match_screen_48 = float(np.mean(dist2_s <= rec_thr2))
 
     # Build housing ring mask at quarter-scale (housing minus screen)
     rh_h, rw_h = housing_crop.shape[:2]
@@ -307,6 +315,12 @@ def _check_housing_and_screen_presence(
 
     # Instrument-specific housing color signature (must ALSO differ from metallic backboard!)
     hsv_h = cv2.cvtColor(housing_crop, cv2.COLOR_RGB2HSV)
+    sat_hi_housing = float(np.mean((hsv_h[:, :, 1] >= 85) & (hsv_h[:, :, 2] >= 65)))
+    bright_housing = float(np.mean(hsv_h[:, :, 2] >= 150))
+    screen_max_ch = np.max(screen_nom_crop, axis=2)
+    screen_peak = float(np.percentile(screen_max_ch, 98))
+    screen_med_luma = float(np.median(screen_max_ch))
+
     ring_hsv_h = hsv_h[:, :, 0][ring_mask]
     ring_hsv_s = hsv_h[:, :, 1][ring_mask]
     ring_hsv_v = hsv_h[:, :, 2][ring_mask]
@@ -314,22 +328,39 @@ def _check_housing_and_screen_presence(
     if spec.suffix == "G":
         housing_sig = float(np.mean(ring_not_bb & (ring_hsv_h >= 12) & (ring_hsv_h <= 45) & (ring_hsv_s >= 55) & (ring_hsv_v >= 55)))
     elif spec.suffix == "H":
-        housing_sig = float(np.mean(ring_not_bb & (ring_hsv_h >= 78) & (ring_hsv_h <= 112) & (ring_hsv_s >= 60) & (ring_hsv_v >= 25)))
+        # True Vaisala teal (#265C66) has strong green/cyan separation over red (even under warm dim light),
+        # whereas slate-grey backboards & missing mounting slots have G-R <= 12.
+        ring_rgb = housing_crop[ring_mask].astype(np.float32)
+        r_r, g_r, b_r = ring_rgb[:, 0], ring_rgb[:, 1], ring_rgb[:, 2]
+        is_teal = (g_r > r_r + 12.0) & (g_r > r_r * 1.28) & (b_r > r_r + 6.0) & (g_r >= 24.0)
+        housing_sig = float(np.mean(ring_not_bb & is_teal))
     else:  # C dark anodized housing
-        bb_luma = float(0.299 * bb[0] + 0.587 * bb[1] + 0.114 * bb[2])
         housing_sig = float(np.mean(ring_not_bb & (ring_hsv_v <= min(115, bb_luma - 12))))
 
-    # Missing check: BOTH housing area AND screen area match the metallic backboard
-    if bb_match_housing >= 0.66 and bb_match_screen >= 0.60 and housing_sig < 0.22:
+    # Missing check: bare backboard OR recessed neutral steel mounting footprint (no housing, no dark OLED screen, no chromatic cover)
+    has_dark_oled = screen_med_luma < bb_luma * 0.45
+    is_bare_missing = bb_match_housing >= 0.66 and bb_match_screen >= 0.60 and housing_sig < 0.22 and not has_dark_oled
+    is_recessed_missing = (
+        bb_match_housing_48 >= 0.72
+        and bb_match_screen_48 >= 0.68
+        and sat_hi_housing < 0.06
+        and bright_housing < 0.05
+        and screen_peak < 130.0
+        and not has_dark_oled
+        and (spec.suffix == "C" or housing_sig < 0.20)
+    )
+    if is_bare_missing or is_recessed_missing:
         return {
             "status": "missing",
             "bb_match_housing": round(bb_match_housing, 3),
             "bb_match_screen": round(bb_match_screen, 3),
+            "bb_match_housing_48": round(bb_match_housing_48, 3),
+            "sat_hi_housing": round(sat_hi_housing, 3),
             "housing_sig": round(housing_sig, 3),
         }
 
     # Localize exact dark OLED/LCD screen at 0.5x scale inside generous search window (~1.2 ms)
-    pad_x, pad_y = 46, 38
+    pad_x, pad_y = 66, 54
     rx0, ry0 = max(0, sx_nom - pad_x), max(0, sy_nom - pad_y)
     rx1, ry1 = min(pw, sx_nom + sw_nom + pad_x), min(ph, sy_nom + sh_nom + pad_y)
     search_rgb = rectified_panel[ry0:ry1:2, rx0:rx1:2]
@@ -353,11 +384,13 @@ def _check_housing_and_screen_presence(
     sw_half, sh_half = sw_nom * 0.5, sh_nom * 0.5
     best_screen: tuple[int, int, int, int] | None = None
     best_score = -1.0
+    last_dark_closed: np.ndarray | None = None
 
     for dark_thr in cand_thrs:
         dark_bin = (search_gray <= dark_thr).astype(np.uint8) * 255
         dark_closed = cv2.morphologyEx(dark_bin, cv2.MORPH_CLOSE, np.ones((13, 13), np.uint8))
         dark_closed = cv2.morphologyEx(dark_closed, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+        last_dark_closed = dark_closed
         contours, _ = cv2.findContours(dark_closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         for cnt in contours:
             bx, by, bw, bh = cv2.boundingRect(cnt)
@@ -365,14 +398,14 @@ def _check_housing_and_screen_presence(
                 continue
             cx = bx + bw * 0.5
             cy = by + bh * 0.5
-            if abs(cx - nom_cx_s) > 26.0 or abs(cy - nom_cy_s) > 22.0:
+            if abs(cx - nom_cx_s) > 34.0 or abs(cy - nom_cy_s) > 28.0:
                 continue
             area = float(cv2.contourArea(cnt))
             fill = area / max(bw * bh, 1.0)
             if fill < 0.70:
                 continue
             size_fit = 1.0 - 0.5 * (abs(bw - sw_half) / sw_half + abs(bh - sh_half) / sh_half)
-            center_fit = 1.0 - math.hypot(cx - nom_cx_s, cy - nom_cy_s) / 48.0
+            center_fit = 1.0 - math.hypot(cx - nom_cx_s, cy - nom_cy_s) / 60.0
             score = fill * size_fit * center_fit
             if score > best_score:
                 best_score = score
@@ -388,6 +421,44 @@ def _check_housing_and_screen_presence(
                 )
         if best_screen is not None:
             break
+
+    # Fallback screen centering when dark anodized housing merges with dark OLED under dim light:
+    # locate ONLY tall active 7-segment vertical digit strokes (bh >= 9 in half-scale = >=18 px)
+    # inside the dark housing body, completely ignoring thin header text, bargraphs & LED strips!
+    if best_screen is None and last_dark_closed is not None:
+        search_max = np.max(search_rgb, axis=2)
+        eroded_dark = cv2.erode(last_dark_closed, np.ones((5, 5), np.uint8))
+        bright_in_dark = ((eroded_dark > 0) & (search_max >= max(52, int(s_dark + 38)))).astype(np.uint8)
+        n_b, _, b_stats, _ = cv2.connectedComponentsWithStats(bright_in_dark, connectivity=8)
+        digit_boxes: list[tuple[int, int, int, int]] = []
+        for bl in range(1, n_b):
+            bx, by, bw, bh = (
+                int(b_stats[bl, cv2.CC_STAT_LEFT]),
+                int(b_stats[bl, cv2.CC_STAT_TOP]),
+                int(b_stats[bl, cv2.CC_STAT_WIDTH]),
+                int(b_stats[bl, cv2.CC_STAT_HEIGHT]),
+            )
+            ba = int(b_stats[bl, cv2.CC_STAT_AREA])
+            if bh < 9 or bh > int(sh_half * 0.85) or bw > int(sw_half * 0.95) or ba < 12:
+                continue
+            if abs((bx + bw * 0.5) - nom_cx_s) <= 0.90 * sw_half and abs((by + bh * 0.5) - nom_cy_s) <= 0.85 * sh_half:
+                digit_boxes.append((bx, by, bx + bw, by + bh))
+        if digit_boxes:
+            gx0 = min(b[0] for b in digit_boxes)
+            gy0 = min(b[1] for b in digit_boxes)
+            gx1 = max(b[2] for b in digit_boxes)
+            gy1 = max(b[3] for b in digit_boxes)
+            gw, gh = gx1 - gx0, gy1 - gy0
+            if 0.14 * sw_half <= gw <= 1.05 * sw_half and 0.22 * sh_half <= gh <= 0.90 * sh_half:
+                det_cx = rx0 + (gx0 + gx1)
+                det_cy = ry0 + (gy0 + gy1) + 0.03 * sh_nom
+                if abs(det_cx - (sx_nom + sw_nom * 0.5)) <= 66.0 and abs(det_cy - (sy_nom + sh_nom * 0.5)) <= 50.0:
+                    best_screen = (
+                        int(round(det_cx - sw_nom * 0.5)),
+                        int(round(det_cy - sh_nom * 0.5)),
+                        sw_nom,
+                        sh_nom,
+                    )
 
     screen_found = best_screen is not None
     screen_bbox = best_screen if best_screen is not None else (sx_nom, sy_nom, sw_nom, sh_nom)
@@ -434,24 +505,29 @@ def _check_screen_occlusion(
     screen_loc = bool(presence.get("screen_localized", False))
     ph, pw = rectified_panel.shape[:2]
 
-    # Check if a large uniform opaque slab spans across housing AND screen seamlessly
+    # Check if a large uniform opaque slab spans across housing AND screen seamlessly.
+    # Never declare housing_obscured when the dark OLED screen itself is cleanly localized,
+    # unobstructed (broad_opaque_ratio < 0.05), and displays bright active digits.
+    s_p99 = float(np.percentile(max_ch, 99))
+    clean_screen_visible = screen_loc and broad_opaque_ratio < 0.05 and s_p99 >= 100.0
+
     housing_obscured = False
-    if spec.suffix in ("G", "H"):
-        if housing_sig < 0.30 and not screen_loc:
-            housing_obscured = True
-        elif housing_sig < 0.22:
-            housing_obscured = True
-    else:
-        if not screen_loc:
-            sx, sy, sw_n, sh_n = spec.screen_bbox_px
-            bezel_top = rectified_panel[max(0, sy - 24) : max(1, sy - 6) : 2, max(0, sx) : min(pw, sx + sw_n) : 4]
-            bezel_bot = rectified_panel[min(ph - 1, sy + sh_n + 6) : min(ph, sy + sh_n + 24) : 2, max(0, sx) : min(pw, sx + sw_n) : 4]
-            if bezel_top.size > 0 and bezel_bot.size > 0:
-                b_med = float(np.median(np.concatenate([bezel_top.reshape(-1, 3), bezel_bot.reshape(-1, 3)], axis=0)))
-                s_med = float(np.median(band))
-                s_p99 = float(np.percentile(max_ch, 99))
-                if abs(b_med - s_med) < 12.0 and s_p99 < 95.0:
-                    housing_obscured = True
+    if not clean_screen_visible:
+        if spec.suffix in ("G", "H"):
+            if housing_sig < 0.28 and not screen_loc:
+                housing_obscured = True
+            elif housing_sig < 0.18:
+                housing_obscured = True
+        else:
+            if not screen_loc:
+                sx, sy, sw_n, sh_n = spec.screen_bbox_px
+                bezel_top = rectified_panel[max(0, sy - 24) : max(1, sy - 6) : 2, max(0, sx) : min(pw, sx + sw_n) : 4]
+                bezel_bot = rectified_panel[min(ph - 1, sy + sh_n + 6) : min(ph, sy + sh_n + 24) : 2, max(0, sx) : min(pw, sx + sw_n) : 4]
+                if bezel_top.size > 0 and bezel_bot.size > 0:
+                    b_med = float(np.median(np.concatenate([bezel_top.reshape(-1, 3), bezel_bot.reshape(-1, 3)], axis=0)))
+                    s_med = float(np.median(band))
+                    if abs(b_med - s_med) < 12.0 and s_p99 < 95.0:
+                        housing_obscured = True
 
     is_occluded = bool(broad_opaque_ratio >= 0.16 or housing_obscured)
     return is_occluded, {
@@ -754,22 +830,22 @@ def read_digital_instrument(
             diagnostics={**glare, "screen_localized": presence["screen_localized"]},
         )
 
-    # 3. Occlusion check on housing + screen
+    # 3. Blur check BEFORE occlusion so heavily defocused/smeared digits report 'blur', not 'occluded'
+    sharp = measure_roi_sharpness(orig_rgb, orig_screen_bbox)
+    if sharp["edge_steepness"] < 0.32 or sharp["norm_laplacian"] < 200.0:
+        return make_rejected_reading(
+            station_id, inst_id, spec.instrument_type, spec.display_kind,
+            spec.unit, "unreadable", "blur", bbox=orig_bbox,
+            diagnostics={**sharp, **glare},
+        )
+
+    # 4. Occlusion check on housing + screen
     occluded, occ_diag = _check_screen_occlusion(rectified_panel, screen_canon, spec, presence)
     if occluded:
         return make_rejected_reading(
             station_id, inst_id, spec.instrument_type, spec.display_kind,
             spec.unit, "unreadable", "occluded", bbox=orig_bbox,
             diagnostics=occ_diag,
-        )
-
-    # 4. Blur check on native unwarped screen crop
-    sharp = measure_roi_sharpness(orig_rgb, orig_screen_bbox)
-    if sharp["norm_laplacian"] < 140.0 or sharp["edge_steepness"] < 0.24:
-        return make_rejected_reading(
-            station_id, inst_id, spec.instrument_type, spec.display_kind,
-            spec.unit, "unreadable", "blur", bbox=orig_bbox,
-            diagnostics={**sharp, **glare},
         )
 
     # 5. Extract generous vertical digit corridor [0.05, 0.87] so slight vertical screen shifts
