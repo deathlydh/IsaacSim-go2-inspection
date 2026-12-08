@@ -204,8 +204,20 @@ def evaluate(dataset,output_root,workers=4,split='all',saved_predictions=None):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('dataset',type=Path)
-    p.add_argument('--output-root',type=Path,default=Path('reports'));p.add_argument('--workers',type=int,default=4)
-    p.add_argument('--split',choices=['all','dev','test'],default='all');p.add_argument('--predictions',type=Path)
-    a=p.parse_args();folder,metrics=evaluate(a.dataset,a.output_root,a.workers,a.split,a.predictions)
-    print(json.dumps({'report':str(folder/'evaluation.html'),'summary':{mode:{split:{k:v for k,v in value.items() if k!='per_gauge'} for split,value in splits.items()} for mode,splits in metrics['modes'].items()}},ensure_ascii=False,indent=2))
+    import sys
+    if '--v3-benchmark' in sys.argv:
+        from .eval_v3 import run_v3_benchmark
+        p=argparse.ArgumentParser(description='Run V3 >=300-frame CV benchmark')
+        p.add_argument('--v3-benchmark',action='store_true')
+        p.add_argument('--output-dir',type=Path,default=Path('reports/cv_v3_eval'))
+        p.add_argument('--frames',type=int,default=320)
+        p.add_argument('--seed',type=int,default=2026)
+        a=p.parse_args()
+        metrics=run_v3_benchmark(output_dir=a.output_dir,num_frames=a.frames,seed=a.seed)
+        print(json.dumps({'overall':metrics['overall'],'targets_met':metrics['targets_met']},ensure_ascii=False,indent=2))
+    else:
+        p=argparse.ArgumentParser(description=__doc__);p.add_argument('dataset',type=Path)
+        p.add_argument('--output-root',type=Path,default=Path('reports'));p.add_argument('--workers',type=int,default=4)
+        p.add_argument('--split',choices=['all','dev','test'],default='all');p.add_argument('--predictions',type=Path)
+        a=p.parse_args();folder,metrics=evaluate(a.dataset,a.output_root,a.workers,a.split,a.predictions)
+        print(json.dumps({'report':str(folder/'evaluation.html'),'summary':{mode:{split:{k:v for k,v in value.items() if k!='per_gauge'} for split,value in splits.items()} for mode,splits in metrics['modes'].items()}},ensure_ascii=False,indent=2))
