@@ -210,11 +210,27 @@ export const FactoryMapCanvas: React.FC<FactoryMapCanvasProps> = ({
         if (layers.showZoneLabels) {
           ctx.font = compact
             ? '600 9px Inter, Segoe UI, sans-serif'
-            : '700 11px Inter, Segoe UI, sans-serif';
-          ctx.fillStyle = `${meta.color}CC`;
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'top';
-          ctx.fillText(z.label_ru.toUpperCase(), sx0 + 6, syTop + 5);
+            : '700 10.5px Inter, Segoe UI, sans-serif';
+          ctx.fillStyle = `${meta.color}D8`;
+
+          // Position each zone label inside clear open space away from stations & walls
+          if (z.code === 'receiving') {
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'top';
+            ctx.fillText(z.label_ru.toUpperCase(), sx1 - 8, syTop + 6);
+          } else if (z.code === 'electrical') {
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(z.label_ru.toUpperCase(), sx1 - 10, syBot - Math.max(13, 0.42 * scale));
+          } else if (z.code === 'water') {
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(z.label_ru.toUpperCase(), sx0 + 8, syBot - 5);
+          } else {
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText(z.label_ru.toUpperCase(), sx0 + 8, syTop + 6);
+          }
         }
       }
 

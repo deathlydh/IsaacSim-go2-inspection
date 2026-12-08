@@ -55,6 +55,32 @@ function getScenarioStyle(id: string): {
   }
 }
 
+const DEMO_CATEGORY_RU: Record<string, string> = {
+  nominal: 'Штатный обход',
+  threshold: 'Пороги и аварии',
+  cv_quality: 'Качество CV (Quality Gate)',
+  navigation: 'Навигация и препятствия',
+  battery: 'Энергоменеджмент и зарядка',
+  resilience: 'Отказоустойчивость (связь и БД)',
+  safety: 'Аварийная безопасность',
+};
+
+const DEMO_CATEGORY_ORDER: string[] = [
+  'Штатный обход',
+  'Пороги и аварии',
+  'Качество CV (Quality Gate)',
+  'Навигация и препятствия',
+  'Энергоменеджмент и зарядка',
+  'Отказоустойчивость (связь и БД)',
+  'Аварийная безопасность',
+];
+
+function translateDemoCategory(rawCategory?: string): string {
+  if (!rawCategory) return 'Сценарии демонстрации';
+  const key = rawCategory.trim().toLowerCase();
+  return DEMO_CATEGORY_RU[key] ?? rawCategory;
+}
+
 export const DemoDrawer: React.FC = () => {
   const {
     demoDrawerOpen,
@@ -72,12 +98,19 @@ export const DemoDrawer: React.FC = () => {
   const grouped = useMemo(() => {
     const map = new Map<string, DemoScenario[]>();
     for (const sc of demoScenarios) {
-      const cat = sc.category || 'Сценарии демонстрации';
+      const cat = translateDemoCategory(sc.category);
       const arr = map.get(cat) ?? [];
       arr.push(sc);
       map.set(cat, arr);
     }
-    return Array.from(map.entries());
+    return Array.from(map.entries()).sort(([a], [b]) => {
+      const ia = DEMO_CATEGORY_ORDER.indexOf(a);
+      const ib = DEMO_CATEGORY_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b, 'ru');
+    });
   }, [demoScenarios]);
 
   if (!demoDrawerOpen) return null;

@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Activity,
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
@@ -7,8 +8,11 @@ import {
   Flame,
   Gauge,
   HelpCircle,
+  Scale,
   Thermometer,
+  Waves,
   Wind,
+  Zap,
 } from 'lucide-react';
 import {
   INSTRUMENT_TYPE_META,
@@ -142,6 +146,19 @@ export const InstrumentIcon: React.FC<{
       return <Droplets className={`${className} text-cyan-400`} />;
     case 'carbon_dioxide':
       return <Wind className={`${className} text-indigo-300`} />;
+    case 'platform_weight':
+      return <Scale className={`${className} text-sky-300`} />;
+    case 'current':
+      return <Zap className={`${className} text-yellow-300`} />;
+    case 'voltage_frequency':
+      return <Activity className={`${className} text-amber-300`} />;
+    case 'flow':
+    case 'tank_level':
+      return <Waves className={`${className} text-teal-300`} />;
+    case 'discharge_pressure':
+    case 'suction_vacuum':
+    case 'filter_differential_pressure':
+      return <Gauge className={`${className} text-emerald-300`} />;
     default:
       return <Gauge className={`${className} text-slate-300`} />;
   }
