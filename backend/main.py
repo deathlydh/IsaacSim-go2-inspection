@@ -553,16 +553,31 @@ def create_app(
             raise HTTPException(status_code=404, detail="Media file not found")
         return FileResponse(str(target))
 
+    _NO_CACHE_HEADERS = {
+        "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+        "Pragma": "no-cache",
+    }
+
     @app.get("/api/v1/camera/latest.jpg")
     def get_camera_latest(overlay: int = Query(default=1)) -> Response:
         jpeg = svc()["camera"].get_latest_jpeg(overlay=bool(overlay))
-        return Response(content=jpeg, media_type="image/jpeg")
+        return Response(content=jpeg, media_type="image/jpeg", headers=_NO_CACHE_HEADERS)
 
     @app.get("/api/v1/camera/stream")
-    async def get_camera_stream(overlay: int = Query(default=1)) -> StreamingResponse:
+    async def get_camera_stream(
+        request: Request,
+        overlay: int = Query(default=1),
+        max_frames: int | None = Query(default=None, ge=1, le=1000),
+    ) -> StreamingResponse:
         return StreamingResponse(
-            svc()["camera"].mjpeg_generator(overlay=bool(overlay), fps=10.0),
+            svc()["camera"].mjpeg_generator(
+                overlay=bool(overlay),
+                fps=10.0,
+                request=request,
+                max_frames=max_frames,
+            ),
             media_type="multipart/x-mixed-replace; boundary=frame",
+            headers={**_NO_CACHE_HEADERS, "X-Accel-Buffering": "no"},
         )
 
     @app.post("/api/v1/camera/frame")

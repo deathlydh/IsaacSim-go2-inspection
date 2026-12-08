@@ -116,8 +116,9 @@ def analyze_station_frame_safe(
             save_annotated_path=save_annotated_path,
         )
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    cv_ms = float(res.get("processing_ms", elapsed_ms)) if isinstance(res, dict) else elapsed_ms
     with _CV_STATS_LOCK:
-        _CV_TIMES_MS.append(elapsed_ms)
+        _CV_TIMES_MS.append(cv_ms)
         if len(_CV_TIMES_MS) > 60:
             _CV_TIMES_MS.pop(0)
     return res
@@ -260,6 +261,7 @@ def _fallback_analyze_station_frame(
                 "diagnostics": diag,
             })
 
+    processing_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     annotated_path_out: str | None = None
     if save_annotated_path:
         annotated = _render_fallback_annotation(
@@ -281,7 +283,7 @@ def _fallback_analyze_station_frame(
         "tag_detected": tag_detected,
         "homography_ok": homography_ok,
         "detection_method": "apriltag_homography" if homography_ok else "fallback_none",
-        "processing_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+        "processing_ms": processing_ms,
         "frame_quality": frame_quality,
         "readings": readings,
         "annotated_image_path": annotated_path_out,
