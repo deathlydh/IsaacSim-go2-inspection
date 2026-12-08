@@ -109,7 +109,12 @@ export const DemoDrawer: React.FC = () => {
 
   useEffect(() => {
     if (!demoDrawerOpen) return;
-    void refreshStatus();
+    void api
+      .probeIsaacSim()
+      .catch(() => undefined)
+      .finally(() => {
+        void refreshStatus();
+      });
   }, [demoDrawerOpen, refreshStatus]);
 
   const grouped = useMemo(() => {
