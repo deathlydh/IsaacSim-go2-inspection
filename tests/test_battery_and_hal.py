@@ -1,10 +1,16 @@
 """Comprehensive tests for BatterySimulator, SimGo2Adapter, and RealGo2EduAdapter (RobotHAL)."""
 from __future__ import annotations
 
+import base64
+import contextlib
+import io
 import json
 import math
 from pathlib import Path
 import socket
+import sys
+import tempfile
+import threading
 import time
 import unittest
 
@@ -17,6 +23,7 @@ from adapters.battery_sim import (
     POWER_SUPPLY_STATUS_CHARGING,
     POWER_SUPPLY_STATUS_DISCHARGING,
 )
+from adapters.mock_go2 import MockGo2Adapter
 from adapters.real_go2_edu import (
     DryRunGo2Transport,
     RealGo2EduAdapter,
@@ -26,7 +33,7 @@ from adapters.real_go2_edu import (
     SPORT_API_STOP_MOVE,
     parse_lowstate_bms,
 )
-from adapters.sim_go2 import SimGo2Adapter, SimGo2Config
+from adapters.sim_go2 import SimGo2Adapter, SimGo2Config, TcpKitClient
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -354,6 +361,252 @@ class RealGo2EduAdapterTest(unittest.TestCase):
         transport = Ros2Sdk2Go2Transport(profile)
         self.assertFalse(transport.connect())
         self.assertIsNotNone(transport.last_error)
+
+
+class _LocalMockKitServer:
+    """Ephemeral localhost TCP server speaking Isaac Sim python_server JSON wire protocol."""
+
+    def __init__(self, *, exec_locally: bool = False, delay_s: float = 0.0) -> None:
+        self.exec_locally = exec_locally
+        self.delay_s = delay_s
+        self.received_code: list[str] = []
+        self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._sock.bind(("127.0.0.1", 0))
+        self.port = self._sock.getsockname()[1]
+        self._sock.listen(8)
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+        self._thread.start()
+
+    def _serve(self) -> None:
+        self._sock.settimeout(0.1)
+        while not self._stop.is_set():
+            try:
+                conn, _ = self._sock.accept()
+            except OSError:
+                continue
+            with conn:
+                conn.settimeout(2.0)
+                buf = bytearray()
+                while True:
+                    try:
+                        chunk = conn.recv(65536)
+                    except OSError:
+                        break
+                    if not chunk:
+                        break
+                    buf.extend(chunk)
+                code = buf.decode("utf-8", errors="replace")
+                if not code:
+                    continue
+                self.received_code.append(code)
+                if self.delay_s > 0.0:
+                    time.sleep(self.delay_s)
+                if self.exec_locally:
+                    out_io = io.StringIO()
+                    ns: dict = {}
+                    try:
+                        with contextlib.redirect_stdout(out_io):
+                            exec(code, ns, ns)
+                        resp = {"status": "ok", "output": out_io.getvalue()}
+                    except Exception as exc:
+                        resp = {
+                            "status": "error",
+                            "output": out_io.getvalue(),
+                            "ename": type(exc).__name__,
+                            "evalue": str(exc),
+                        }
+                else:
+                    resp = {"status": "ok", "output": '{"ok": true}'}
+                try:
+                    conn.sendall(json.dumps(resp).encode("utf-8"))
+                except OSError:
+                    pass
+
+    def close(self) -> None:
+        self._stop.set()
+        self._sock.close()
+        self._thread.join(timeout=1.5)
+
+
+class TcpKitClientLiveProtocolTest(unittest.TestCase):
+    def test_live_tcp_velocity_stop_watchdog_and_capture_frame(self) -> None:
+        class _FakeControl:
+            def __init__(self, sess: "_FakeSession") -> None:
+                self.sess = sess
+                self.stop_calls = 0
+
+            def stop(self) -> None:
+                self.stop_calls += 1
+                self.sess.command[:] = 0.0
+
+        class _FakeSession:
+            def __init__(self) -> None:
+                self.command = np.zeros(3, dtype=np.float32)
+                self.control = _FakeControl(self)
+                self.navigation = None
+
+        sample_rgb = np.zeros((120, 160, 3), dtype=np.uint8)
+        sample_rgb[:, :80] = (20, 180, 240)
+        sample_rgb[:, 80:] = (230, 80, 40)
+
+        class _FakeFrontCamera:
+            def get_rgb(self) -> np.ndarray:
+                return sample_rgb
+
+        srv = _LocalMockKitServer(exec_locally=True)
+        fake_sess = _FakeSession()
+        orig_sess = getattr(sys, "_go2_inspection_session", None)
+        orig_cams = getattr(sys, "_go2_front_cameras", None)
+        sys._go2_inspection_session = fake_sess
+        sys._go2_front_cameras = {"/World/Robot/base/front_camera": _FakeFrontCamera()}
+
+        try:
+            client = TcpKitClient("127.0.0.1", srv.port, timeout_s=2.0)
+            self.assertTrue(client.connect())
+
+            # execute_python raw exchange
+            r = client.execute_python("print('kit-hello')")
+            self.assertEqual(r["status"], "ok")
+            self.assertIn("kit-hello", r["output"])
+
+            # send_velocity clamps to safe limits and applies to active session + watchdog auto-zeros
+            ok = client.send_velocity(2.5, -1.2, 3.0, duration_s=0.12)
+            self.assertTrue(ok)
+            self.assertEqual(client.last_command, (0.8, -0.5, 1.0))
+            self.assertGreater(float(np.linalg.norm(fake_sess.command[:2])), 0.1)
+            self.assertAlmostEqual(float(fake_sess.command[2]), 1.0, places=3)
+
+            # Wait for watchdog timer to auto-zero session command
+            time.sleep(0.22)
+            self.assertEqual(fake_sess.command.tolist(), [0.0, 0.0, 0.0])
+            self.assertGreaterEqual(fake_sess.control.stop_calls, 1)
+
+            # stop() sends zero velocity over TCP and resets last_command
+            self.assertTrue(client.send_velocity(0.4, 0.0, 0.2, duration_s=1.0))
+            client.stop()
+            self.assertEqual(client.last_command, (0.0, 0.0, 0.0))
+            self.assertEqual(fake_sess.command.tolist(), [0.0, 0.0, 0.0])
+
+            # capture_frame() reads already-attached FrontCamera over TCP and decodes RGB
+            rgb = client.capture_frame(timeout_s=2.0)
+            self.assertIsNotNone(rgb)
+            assert rgb is not None
+            self.assertEqual(rgb.shape, (120, 160, 3))
+            self.assertEqual(rgb.dtype, np.uint8)
+            # Left half bluish-cyan (B > R), right half reddish-orange (R > B)
+            self.assertGreater(float(rgb[:, :60, 2].mean()), float(rgb[:, :60, 0].mean()) + 100.0)
+            self.assertGreater(float(rgb[:, 100:, 0].mean()), float(rgb[:, 100:, 2].mean()) + 100.0)
+
+            # SimGo2Adapter.connect() returns True when Kit is online even if Nav2 is offline,
+            # and capture_frame() seamlessly falls back to Kit TCP when HTTP camera returns None
+            class _NullHttpCam:
+                def fetch_latest_rgb(self, *, overlay: bool = False) -> None:
+                    _ = overlay
+                    return None
+
+            adapter = SimGo2Adapter(
+                SimGo2Config(isaac_host="127.0.0.1", isaac_port=srv.port, probe_timeout_s=2.0),
+                kit_client=client,
+                nav2_client=_FakeNav2Client(online=False),
+                camera_client=_NullHttpCam(),
+            )
+            self.assertTrue(adapter.connect())
+            self.assertFalse(adapter.nav2_available)
+            frame = adapter.capture_frame(station_id="P01")
+            self.assertEqual((frame.width, frame.height), (160, 120))
+            self.assertEqual(frame.source, "isaac")
+
+            # Graceful behavior when no active Go2 session exists in Kit
+            sys._go2_inspection_session = None
+            self.assertTrue(client.send_velocity(0.2, 0.0, 0.0, duration_s=0.1))
+            parsed_out = json.loads(client.last_response["output"].strip())
+            self.assertFalse(parsed_out["session_active"])
+        finally:
+            if orig_sess is None:
+                if hasattr(sys, "_go2_inspection_session"):
+                    delattr(sys, "_go2_inspection_session")
+            else:
+                sys._go2_inspection_session = orig_sess
+            if orig_cams is None:
+                if hasattr(sys, "_go2_front_cameras"):
+                    delattr(sys, "_go2_front_cameras")
+            else:
+                sys._go2_front_cameras = orig_cams
+            srv.close()
+
+    def test_timeout_and_offline_error_handling(self) -> None:
+        # Offline closed port
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            closed_port = s.getsockname()[1]
+
+        offline_client = TcpKitClient("127.0.0.1", closed_port, timeout_s=0.2)
+        self.assertFalse(offline_client.connect())
+        self.assertFalse(offline_client.send_velocity(0.3, 0.0, 0.0))
+        self.assertIsNone(offline_client.capture_frame(timeout_s=0.2))
+        self.assertIsNotNone(offline_client.last_error)
+
+        # Slow server timeout handling
+        slow_srv = _LocalMockKitServer(exec_locally=False, delay_s=0.45)
+        try:
+            timeout_client = TcpKitClient("127.0.0.1", slow_srv.port, timeout_s=0.1)
+            resp = timeout_client.execute_python("print('slow')", timeout_s=0.1)
+            self.assertEqual(resp["status"], "error")
+            self.assertIn("timed out", resp["error"].lower())
+        finally:
+            slow_srv.close()
+
+
+class MockGo2AdapterRtxCameraTest(unittest.TestCase):
+    def test_rtx_corridor_views_zone_switching_and_obstacle_overlay(self) -> None:
+        adapter = MockGo2Adapter(time_scale=0.0)
+        views_dir = ROOT / "assets" / "ui_camera_views"
+        self.assertTrue((views_dir / "scene_dock.png").is_file())
+        self.assertTrue((views_dir / "scene_worker.png").is_file())
+
+        # Render distinct Factory V2 zones using real RTX renders
+        frame_dock = adapter.render_corridor_view(RobotPose(-12.0, -8.3, 90.0))
+        frame_water = adapter.render_corridor_view(RobotPose(1.25, 3.78, 0.0))
+        frame_air = adapter.render_corridor_view(RobotPose(13.25, 2.4, 0.0))
+
+        for fr in (frame_dock, frame_water, frame_air):
+            self.assertEqual(fr.shape, (540, 960, 3))
+            self.assertEqual(fr.dtype, np.uint8)
+            # Photorealistic RTX frames have rich spatial luminance/texture variance
+            self.assertGreater(float(fr.std()), 22.0)
+
+        # Zones produce distinctly different RTX views
+        diff_dock_water = float(np.abs(frame_dock.astype(np.float32) - frame_water.astype(np.float32)).mean())
+        diff_water_air = float(np.abs(frame_water.astype(np.float32) - frame_air.astype(np.float32)).mean())
+        self.assertGreater(diff_dock_water, 10.0)
+        self.assertGreater(diff_water_air, 10.0)
+
+        # Verify RTX view differs substantially from procedural fallback
+        with tempfile.TemporaryDirectory() as empty_dir:
+            fallback_adapter = MockGo2Adapter(time_scale=0.0, camera_views_dir=Path(empty_dir))
+            frame_fallback = fallback_adapter.render_corridor_view(RobotPose(1.25, 3.78, 0.0))
+            self.assertEqual(frame_fallback.shape, (540, 960, 3))
+            diff_rtx_vs_fallback = float(
+                np.abs(frame_water.astype(np.float32) - frame_fallback.astype(np.float32)).mean()
+            )
+            self.assertGreater(diff_rtx_vs_fallback, 12.0)
+
+        # Obstacle overlay adds crimson safety bounding box + distance/wait HUD
+        adapter._obstacle_detected = True
+        adapter._obstacle_distance_m = 1.05
+        adapter._obstacle_wait_elapsed_s = 4.2
+        frame_obs = adapter.render_corridor_view(RobotPose(3.25, 3.78, 0.0))
+        self.assertEqual(frame_obs.shape, (540, 960, 3))
+        diff_obs = float(np.abs(frame_obs.astype(np.float32) - frame_water.astype(np.float32)).mean())
+        self.assertGreater(diff_obs, 10.0)
+
+        # Count high-contrast crimson pixels (safety bbox / corner brackets / crimson alert tag)
+        r_ch = frame_obs[:, :, 0].astype(np.int16)
+        g_ch = frame_obs[:, :, 1].astype(np.int16)
+        b_ch = frame_obs[:, :, 2].astype(np.int16)
+        crimson_mask = (r_ch > 180) & (g_ch < 105) & (b_ch < 105)
+        self.assertGreater(int(crimson_mask.sum()), 2500)
 
 
 if __name__ == "__main__":

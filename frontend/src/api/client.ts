@@ -41,6 +41,26 @@ import {
 
 const API_BASE = '/api/v1';
 
+export type Ros2StackMode = 'navigation' | 'mapping';
+
+export interface Ros2StackResponse {
+  ok?: boolean;
+  wsl_available?: boolean;
+  relay_running?: boolean;
+  nav2_running?: boolean;
+  mode?: Ros2StackMode | null;
+  ros2_mode?: Ros2StackMode | null;
+  domain_wsl?: number;
+  message?: string;
+  diagnostics?: Record<string, unknown>;
+}
+
+let _lastRos2Mode: Ros2StackMode | null = null;
+
+export function getLastRos2Mode(): Ros2StackMode | null {
+  return _lastRos2Mode;
+}
+
 export class ApiError extends Error {
   status: number;
   detail: string;
@@ -95,7 +115,18 @@ export const api = {
   // 3.1 System (Zero-CLI)
   async getSystemStatus(): Promise<SystemStatus> {
     const raw = await requestJson<unknown>('/system/status');
-    return normalizeSystemStatus(raw);
+    const rosRaw =
+      raw && typeof raw === 'object' && 'ros2_nav2' in raw
+        ? (raw as { ros2_nav2?: Record<string, unknown> }).ros2_nav2
+        : undefined;
+    const modeVal = rosRaw?.ros2_mode;
+    _lastRos2Mode = modeVal === 'mapping' || modeVal === 'navigation' ? modeVal : null;
+    const normalized = normalizeSystemStatus(raw);
+    if (_lastRos2Mode && !normalized.ros2_nav2.message) {
+      normalized.ros2_nav2.message =
+        _lastRos2Mode === 'mapping' ? 'Картирование (SLAM)' : 'Навигация (Nav2)';
+    }
+    return normalized;
   },
 
   async setSystemMode(mode: AdapterMode): Promise<SystemStatus> {
@@ -110,12 +141,20 @@ export const api = {
     return requestJson('/system/isaac/probe', { method: 'POST' });
   },
 
-  async startRos2(): Promise<{ ok?: boolean; message?: string; relay_running?: boolean; nav2_running?: boolean }> {
-    return requestJson('/system/ros2/start', { method: 'POST' });
+  async startRos2(mode: Ros2StackMode = 'navigation'): Promise<Ros2StackResponse> {
+    const res = await requestJson<Ros2StackResponse>('/system/ros2/start', {
+      method: 'POST',
+      body: JSON.stringify({ mode }),
+    });
+    const reported = res.ros2_mode ?? (res.nav2_running || res.relay_running ? mode : null);
+    _lastRos2Mode = reported === 'mapping' || reported === 'navigation' ? reported : null;
+    return res;
   },
 
-  async stopRos2(): Promise<{ ok?: boolean; message?: string; relay_running?: boolean; nav2_running?: boolean }> {
-    return requestJson('/system/ros2/stop', { method: 'POST' });
+  async stopRos2(): Promise<Ros2StackResponse> {
+    const res = await requestJson<Ros2StackResponse>('/system/ros2/stop', { method: 'POST' });
+    _lastRos2Mode = null;
+    return res;
   },
 
   // 3.2 Map, Stations, Instruments, Routes

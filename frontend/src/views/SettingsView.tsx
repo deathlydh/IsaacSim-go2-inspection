@@ -1,18 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   BatteryCharging,
   Box,
   CheckCircle2,
   Cpu,
   Loader2,
+  Map,
+  Navigation,
   Radio,
   Save,
   Shield,
   Sliders,
+  Square,
   UserPlus,
   Users,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, getLastRos2Mode, type Ros2StackMode } from '../api/client';
 import { InstrumentIcon, getInstrumentTypeName } from '../components/StatusBadges';
 import { ADAPTER_MODE_META, DEFAULT_THRESHOLDS } from '../constants/factory';
 import { useApp } from '../context/AppContext';
@@ -57,6 +61,14 @@ export const SettingsView: React.FC = () => {
   const [addingUser, setAddingUser] = useState(false);
   const [switchingUser, setSwitchingUser] = useState<string | null>(null);
   const [modeBusy, setModeBusy] = useState(false);
+  const [ros2Busy, setRos2Busy] = useState<'navigation' | 'mapping' | 'stop' | null>(null);
+  const [ros2DiagMsg, setRos2DiagMsg] = useState<string | null>(null);
+
+  const rosRunning = systemStatus.ros2_nav2.relay_running || systemStatus.ros2_nav2.nav2_running;
+  const activeRosMode: Ros2StackMode | null = rosRunning
+    ? getLastRos2Mode() ??
+      (systemStatus.ros2_nav2.message?.toLowerCase().includes('картир') ? 'mapping' : 'navigation')
+    : null;
 
   useEffect(() => {
     if (ctxThresholds.length > 0) setThresholdRows(ctxThresholds);
@@ -192,6 +204,64 @@ export const SettingsView: React.FC = () => {
       });
     } finally {
       setModeBusy(false);
+    }
+  };
+
+  const handleStartRos2 = async (mode: Ros2StackMode) => {
+    setRos2Busy(mode);
+    setRos2DiagMsg(null);
+    try {
+      const res = await api.startRos2(mode);
+      await refreshStatus();
+      const label =
+        mode === 'mapping' ? 'Картирование (SLAM вручную)' : 'Навигация (сохранённая карта)';
+      if (res.ok === false) {
+        setRos2DiagMsg(res.message || 'Один из процессов ROS 2 завершился сразу после запуска');
+        pushToast({
+          type: 'warning',
+          title: `ROS 2 (${label}): ошибка запуска`,
+          detail: res.message,
+        });
+      } else {
+        setRos2DiagMsg(null);
+        pushToast({
+          type: 'success',
+          title: `ROS 2 запущен: ${label}`,
+          detail: res.message || `WSL2 ROS_DOMAIN_ID=${systemStatus.ros2_nav2.domain_wsl}`,
+        });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Не удалось запустить стек ROS 2 (WSL2)';
+      setRos2DiagMsg(msg);
+      pushToast({
+        type: 'error',
+        title: 'Ошибка запуска ROS 2 (WSL2)',
+        detail: msg,
+      });
+    } finally {
+      setRos2Busy(null);
+    }
+  };
+
+  const handleStopRos2 = async () => {
+    setRos2Busy('stop');
+    try {
+      const res = await api.stopRos2();
+      await refreshStatus();
+      setRos2DiagMsg(null);
+      pushToast({
+        type: 'info',
+        title: 'Стек ROS 2 (WSL2) остановлен',
+        detail: res.message,
+      });
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        title: 'Ошибка остановки ROS 2',
+        detail: err instanceof Error ? err.message : 'Сервер не отвечает',
+      });
+    } finally {
+      setRos2Busy(null);
     }
   };
 
@@ -701,6 +771,119 @@ export const SettingsView: React.FC = () => {
                 : 'Переключить на Go2 EDU (каркас)'}
             </button>
           </div>
+        </div>
+
+        {/* ROS 2 / Nav2 WSL2 Stack Controls (TZ §6.1: Navigation on saved map vs Manual SLAM Mapping) */}
+        <div className="rounded-xl p-4 bg-[#0B1120] border border-slate-800 space-y-3">
+          <div className="flex items-start justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-2.5">
+              <Radio className="w-4 h-4 text-cyan-400 shrink-0" />
+              <div>
+                <h3 className="text-xs font-bold text-white">
+                  Стек ROS 2 / Nav2 (WSL2, Factory V2 • ТЗ §6.1: подготовка карты и навигация)
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Реле DDS Kit (домен 44) ↔ WSL2 (домен {systemStatus.ros2_nav2.domain_wsl}) +
+                  камера и выбор режима работы карты без консоли
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-mono">
+              <span
+                className={`px-2 py-0.5 rounded-full border ${
+                  systemStatus.ros2_nav2.wsl_available
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    : 'bg-slate-800 border-slate-700 text-slate-400'
+                }`}
+              >
+                WSL2: {systemStatus.ros2_nav2.wsl_available ? 'OK' : 'НЕТ'}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full border ${
+                  systemStatus.ros2_nav2.relay_running
+                    ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200'
+                    : 'bg-slate-800 border-slate-700 text-slate-400'
+                }`}
+              >
+                Relay: {systemStatus.ros2_nav2.relay_running ? 'АКТИВЕН' : 'СТОП'}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full border ${
+                  systemStatus.ros2_nav2.nav2_running
+                    ? activeRosMode === 'mapping'
+                      ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                      : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200'
+                    : 'bg-slate-800 border-slate-700 text-slate-400'
+                }`}
+              >
+                {systemStatus.ros2_nav2.nav2_running
+                  ? activeRosMode === 'mapping'
+                    ? 'SLAM: КАРТИРОВАНИЕ'
+                    : 'Nav2: НАВИГАЦИЯ'
+                  : 'Nav2: СТОП'}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              disabled={ros2Busy !== null || !systemStatus.ros2_nav2.wsl_available}
+              onClick={() => void handleStartRos2('navigation')}
+              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border text-xs font-semibold transition-colors disabled:opacity-45 ${
+                rosRunning && activeRosMode === 'navigation'
+                  ? 'bg-cyan-600/25 border-cyan-400/60 text-cyan-100'
+                  : 'bg-slate-800/90 hover:bg-cyan-600 border-slate-700 text-slate-100 hover:text-white'
+              }`}
+            >
+              {ros2Busy === 'navigation' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Navigation className="w-3.5 h-3.5 text-cyan-300" />
+              )}
+              <span>Навигация (сохранённая карта)</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={ros2Busy !== null || !systemStatus.ros2_nav2.wsl_available}
+              onClick={() => void handleStartRos2('mapping')}
+              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border text-xs font-semibold transition-colors disabled:opacity-45 ${
+                rosRunning && activeRosMode === 'mapping'
+                  ? 'bg-amber-600/25 border-amber-400/60 text-amber-100'
+                  : 'bg-slate-800/90 hover:bg-amber-600 border-slate-700 text-slate-100 hover:text-white'
+              }`}
+            >
+              {ros2Busy === 'mapping' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Map className="w-3.5 h-3.5 text-amber-300" />
+              )}
+              <span>Картирование (SLAM вручную)</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={ros2Busy !== null || !rosRunning}
+              onClick={() => void handleStopRos2()}
+              className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border border-red-500/35 bg-red-500/10 hover:bg-red-600 disabled:opacity-40 text-red-200 hover:text-white text-xs font-semibold transition-colors"
+            >
+              {ros2Busy === 'stop' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Square className="w-3.5 h-3.5" />
+              )}
+              <span>Остановить ROS 2</span>
+            </button>
+          </div>
+
+          {(ros2DiagMsg || (!rosRunning && systemStatus.ros2_nav2.message && systemStatus.ros2_nav2.message.includes('ошибк'))) && (
+            <div className="flex items-start gap-2 rounded-lg px-3 py-2 bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400" />
+              <span className="leading-snug">{ros2DiagMsg || systemStatus.ros2_nav2.message}</span>
+            </div>
+          )}
         </div>
       </div>
     </div>

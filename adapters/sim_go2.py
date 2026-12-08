@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import base64
 import json
 import math
 from pathlib import Path
@@ -36,7 +37,7 @@ for _d in (ROS_DIR, ISAAC_DIR):
     if _d not in sys.path:
         sys.path.insert(0, _d)
 
-from camera_ros_bridge import BackendFrameClient  # noqa: E402
+from camera_ros_bridge import BackendFrameClient, decode_image_bytes  # noqa: E402
 from obstacle_supervisor import MotionSafetySupervisor, SupervisorConfig  # noqa: E402
 
 
@@ -60,7 +61,22 @@ class SimGo2Config:
 
 
 class TcpKitClient:
-    """Minimal safe Isaac Sim port-8227 probe / command wrapper (fails cleanly when offline)."""
+    """Live TCP client for Isaac Sim's ``isaacsim.code_editor.python_server`` (port 8227).
+
+    Wire protocol (matching ``isaacsim_send.py``):
+      1. Connect TCP socket to ``(host, port)`` with timeout.
+      2. ``sendall(python_code.encode("utf-8"))`` + ``shutdown(socket.SHUT_WR)``.
+      3. Read JSON response until EOF (``{"status": "ok"|"error", "output": ..., "error": ...}``).
+
+    Strictly read-only with respect to USD stage, timeline, and render-product lifecycle
+    (CLAUDE.md invariant: never pauses, closes, or recreates camera render products).
+    """
+
+    MAX_VX_MPS: float = 0.8
+    MAX_VY_MPS: float = 0.5
+    MAX_WZ_RPS: float = 1.0
+    MIN_DURATION_S: float = 0.05
+    MAX_DURATION_S: float = 3.0
 
     def __init__(self, host: str = "127.0.0.1", port: int = 8227, timeout_s: float = 1.5) -> None:
         self.host = host
@@ -68,6 +84,7 @@ class TcpKitClient:
         self.timeout_s = float(timeout_s)
         self.connected = False
         self.last_error: str | None = None
+        self.last_response: dict[str, Any] | None = None
         self.last_command: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     def connect(self) -> bool:
@@ -84,13 +101,252 @@ class TcpKitClient:
     def disconnect(self) -> None:
         self.connected = False
 
+    def execute_python(self, code: str, timeout_s: float | None = None) -> dict[str, Any]:
+        """Execute a Python snippet on Isaac Sim's python_server over TCP and return parsed JSON."""
+        eff_timeout = self.timeout_s if timeout_s is None else max(0.05, float(timeout_s))
+        payload = code.encode("utf-8")
+        try:
+            with socket.create_connection((self.host, self.port), timeout=eff_timeout) as sock:
+                sock.settimeout(eff_timeout)
+                sock.sendall(payload)
+                sock.shutdown(socket.SHUT_WR)
+                chunks: list[bytes] = []
+                while True:
+                    chunk = sock.recv(65536)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+        except (socket.timeout, TimeoutError) as exc:
+            self.connected = False
+            self.last_error = f"Isaac Sim port {self.host}:{self.port} timed out after {eff_timeout:.2f}s: {exc}"
+            resp: dict[str, Any] = {"status": "error", "output": "", "error": self.last_error}
+            self.last_response = resp
+            return resp
+        except OSError as exc:
+            self.connected = False
+            self.last_error = f"Isaac Sim port {self.host}:{self.port} unreachable: {exc}"
+            resp = {"status": "error", "output": "", "error": self.last_error}
+            self.last_response = resp
+            return resp
+
+        raw_text = b"".join(chunks).decode("utf-8", errors="replace").strip()
+        if not raw_text:
+            self.last_error = "Empty response from Isaac Sim Kit python_server"
+            resp = {"status": "error", "output": "", "error": self.last_error}
+            self.last_response = resp
+            return resp
+
+        try:
+            parsed = json.loads(raw_text)
+        except json.JSONDecodeError as exc:
+            self.last_error = f"Invalid JSON response from Isaac Sim Kit: {exc}"
+            resp = {"status": "error", "output": raw_text, "error": self.last_error}
+            self.last_response = resp
+            return resp
+
+        if not isinstance(parsed, dict):
+            parsed = {"status": "ok", "output": "", "result": parsed}
+
+        status = str(parsed.get("status", "ok"))
+        if status == "ok":
+            self.connected = True
+            self.last_error = None
+        else:
+            err_msg = (
+                parsed.get("error")
+                or (
+                    f"{parsed.get('ename', 'Error')}: {parsed.get('evalue', '')}".strip(": ")
+                    if (parsed.get("ename") or parsed.get("evalue"))
+                    else None
+                )
+                or "Isaac Sim execution error"
+            )
+            parsed["error"] = str(err_msg)
+            self.last_error = str(err_msg)
+            # Server responded cleanly even though script returned error
+            self.connected = True
+        self.last_response = parsed
+        return parsed
+
+    @staticmethod
+    def _parse_json_output(resp: dict[str, Any]) -> dict[str, Any] | None:
+        result = resp.get("result")
+        if isinstance(result, dict):
+            return result
+        output = str(resp.get("output") or "").strip()
+        if not output:
+            return None
+        for line in reversed(output.splitlines()):
+            line = line.strip()
+            if line.startswith("{") and line.endswith("}"):
+                try:
+                    obj = json.loads(line)
+                    if isinstance(obj, dict):
+                        return obj
+                except json.JSONDecodeError:
+                    continue
+        return None
+
+    def _build_velocity_snippet(self, vx: float, vy: float, wz: float, duration_s: float) -> str:
+        return (
+            "import builtins, json, math, sys, threading\n"
+            f"_vx, _vy, _wz, _dur = {vx!r}, {vy!r}, {wz!r}, {duration_s!r}\n"
+            "_sess = getattr(sys, '_go2_inspection_session', None)\n"
+            "if _sess is None:\n"
+            "    _sess = getattr(builtins, 'go2_session', None) or globals().get('go2_session')\n"
+            "if _sess is None:\n"
+            "    for _mname in ('tools.isaac.navigation_session', 'navigation_session'):\n"
+            "        _mod = sys.modules.get(_mname)\n"
+            "        if _mod is not None:\n"
+            "            _sess = getattr(_mod, 'session', None) or getattr(_mod, 'navigation', None)\n"
+            "            if _sess is not None:\n"
+            "                break\n"
+            "if _sess is None:\n"
+            "    print(json.dumps({'ok': True, 'session_active': False, 'applied': [0.0, 0.0, 0.0], 'duration_s': _dur}))\n"
+            "else:\n"
+            "    _nav = getattr(_sess, 'navigation', None)\n"
+            "    _cfg = getattr(_nav, 'cfg', None) if _nav is not None else None\n"
+            "    _max_lin = float(_cfg.get('max_linear_mps', 0.8)) if isinstance(_cfg, dict) else 0.8\n"
+            "    _max_yaw = float(_cfg.get('max_yaw_rad_s', 1.0)) if isinstance(_cfg, dict) else 1.0\n"
+            "    _norm = math.hypot(_vx, _vy)\n"
+            "    if _norm > _max_lin > 0.0:\n"
+            "        _sc = _max_lin / _norm\n"
+            "        _vx, _vy = _vx * _sc, _vy * _sc\n"
+            "    _wz = max(-_max_yaw, min(_max_yaw, _wz))\n"
+            "    _gen = int(getattr(_sess, '_kit_vel_gen', 0)) + 1\n"
+            "    setattr(_sess, '_kit_vel_gen', _gen)\n"
+            "    _prev_t = getattr(_sess, '_kit_vel_timer', None)\n"
+            "    if _prev_t is not None:\n"
+            "        try:\n"
+            "            _prev_t.cancel()\n"
+            "        except Exception:\n"
+            "            pass\n"
+            "    if callable(getattr(_sess, 'set_velocity', None)):\n"
+            "        _sess.set_velocity(_vx, _vy, _wz, duration_s=_dur)\n"
+            "    elif _nav is not None and callable(getattr(_nav, 'set_velocity', None)):\n"
+            "        _nav.set_velocity(_vx, _vy, _wz, duration_s=_dur)\n"
+            "    elif hasattr(_sess, 'command'):\n"
+            "        _ctrl = getattr(_sess, 'control', None)\n"
+            "        if _vx == 0.0 and _vy == 0.0 and _wz == 0.0:\n"
+            "            if _ctrl is not None and callable(getattr(_ctrl, 'stop', None)):\n"
+            "                _ctrl.stop()\n"
+            "            else:\n"
+            "                _sess.command[:] = 0.0\n"
+            "        else:\n"
+            "            _sess.command[:] = (_vx, _vy, _wz)\n"
+            "            def _wd(_s=_sess, _g=_gen):\n"
+            "                if getattr(_s, '_kit_vel_gen', None) == _g:\n"
+            "                    try:\n"
+            "                        _c = getattr(_s, 'control', None)\n"
+            "                        if _c is not None and callable(getattr(_c, 'stop', None)):\n"
+            "                            _c.stop()\n"
+            "                        elif hasattr(_s, 'command'):\n"
+            "                            _s.command[:] = 0.0\n"
+            "                    except Exception:\n"
+            "                        pass\n"
+            "            _t = threading.Timer(_dur, _wd)\n"
+            "            _t.daemon = True\n"
+            "            setattr(_sess, '_kit_vel_timer', _t)\n"
+            "            _t.start()\n"
+            "    print(json.dumps({'ok': True, 'session_active': True, 'applied': [round(_vx, 4), round(_vy, 4), round(_wz, 4)], 'duration_s': _dur}))\n"
+        )
+
     def send_velocity(self, vx: float, vy: float, wz: float, duration_s: float = 0.3) -> bool:
-        _ = duration_s
-        self.last_command = (float(vx), float(vy), float(wz))
-        return self.connected
+        """Send a clamped velocity pulse with watchdog duration to the active Go2 session in Kit."""
+        vals = (float(vx), float(vy), float(wz), float(duration_s))
+        if not all(math.isfinite(v) for v in vals):
+            self.last_error = "Non-finite velocity command rejected"
+            return False
+        vx_c = max(-self.MAX_VX_MPS, min(self.MAX_VX_MPS, vals[0]))
+        vy_c = max(-self.MAX_VY_MPS, min(self.MAX_VY_MPS, vals[1]))
+        wz_c = max(-self.MAX_WZ_RPS, min(self.MAX_WZ_RPS, vals[2]))
+        dur_c = max(self.MIN_DURATION_S, min(self.MAX_DURATION_S, vals[3]))
+
+        self.last_command = (vx_c, vy_c, wz_c)
+        code = self._build_velocity_snippet(vx_c, vy_c, wz_c, dur_c)
+        resp = self.execute_python(code)
+        return resp.get("status") == "ok"
 
     def stop(self) -> None:
+        """Send immediate zero velocity (0, 0, 0) via Kit and reset ``last_command``."""
+        was_active = self.connected or self.last_error is None or self.last_command != (0.0, 0.0, 0.0)
         self.last_command = (0.0, 0.0, 0.0)
+        if not was_active:
+            return
+        code = self._build_velocity_snippet(0.0, 0.0, 0.0, self.MIN_DURATION_S)
+        self.execute_python(code, timeout_s=min(self.timeout_s, 1.5))
+
+    def capture_frame(self, timeout_s: float | None = None) -> np.ndarray | None:
+        """Read latest RGB frame from the ALREADY-ATTACHED front camera annotator in Kit.
+
+        Strictly read-only: never creates, pauses, closes, or modifies any render product.
+        """
+        code = (
+            "import base64, io, json, sys\n"
+            "_rgb = None\n"
+            "_cam = None\n"
+            "_reg = getattr(sys, '_go2_front_cameras', None)\n"
+            "if isinstance(_reg, dict) and _reg:\n"
+            "    _cam = _reg.get('/World/Robot/base/front_camera') or next(iter(_reg.values()), None)\n"
+            "if _cam is None:\n"
+            "    _sess = getattr(sys, '_go2_inspection_session', None)\n"
+            "    if _sess is not None:\n"
+            "        _cam = getattr(_sess, 'camera', None)\n"
+            "        if _cam is None:\n"
+            "            _nav = getattr(_sess, 'navigation', None)\n"
+            "            _cb = getattr(_nav, 'camera_bridge', None) if _nav is not None else None\n"
+            "            if _cb is not None:\n"
+            "                _cam = getattr(_cb, 'camera', None)\n"
+            "                if _cam is None and getattr(_cb, 'last_rgb', None) is not None:\n"
+            "                    _rgb = _cb.last_rgb\n"
+            "if _rgb is None and _cam is not None and callable(getattr(_cam, 'get_rgb', None)):\n"
+            "    _rgb = _cam.get_rgb()\n"
+            "if _rgb is None:\n"
+            "    print(json.dumps({'ok': False, 'reason': 'no_camera_frame'}))\n"
+            "else:\n"
+            "    import numpy as _np\n"
+            "    _arr = _np.ascontiguousarray(_rgb, dtype=_np.uint8)\n"
+            "    if _arr.ndim == 3 and _arr.shape[2] >= 3:\n"
+            "        _arr = _arr[:, :, :3]\n"
+            "    _fmt, _raw = 'jpeg', None\n"
+            "    try:\n"
+            "        from PIL import Image as _Image\n"
+            "        _buf = io.BytesIO()\n"
+            "        _Image.fromarray(_arr, mode='RGB').save(_buf, format='JPEG', quality=85)\n"
+            "        _raw = _buf.getvalue()\n"
+            "    except Exception:\n"
+            "        try:\n"
+            "            import cv2 as _cv2\n"
+            "            _ok, _enc = _cv2.imencode('.jpg', _arr[:, :, ::-1], [int(_cv2.IMWRITE_JPEG_QUALITY), 85])\n"
+            "            if _ok:\n"
+            "                _raw = _enc.tobytes()\n"
+            "        except Exception:\n"
+            "            _raw = None\n"
+            "    if _raw is None:\n"
+            "        import struct, zlib\n"
+            "        _h, _w, _ = _arr.shape\n"
+            "        _scan = b''.join(b'\\x00' + _arr[_r].tobytes() for _r in range(_h))\n"
+            "        def _ck(_t, _d):\n"
+            "            return struct.pack('>I', len(_d)) + _t + _d + struct.pack('>I', zlib.crc32(_t + _d) & 0xFFFFFFFF)\n"
+            "        _hdr = struct.pack('>IIBBBBB', _w, _h, 8, 2, 0, 0, 0)\n"
+            "        _raw = b'\\x89PNG\\r\\n\\x1a\\n' + _ck(b'IHDR', _hdr) + _ck(b'IDAT', zlib.compress(_scan, 6)) + _ck(b'IEND', b'')\n"
+            "        _fmt = 'png'\n"
+            "    print(json.dumps({'ok': True, 'format': _fmt, 'width': int(_arr.shape[1]), 'height': int(_arr.shape[0]), 'b64': base64.b64encode(_raw).decode('ascii')}))\n"
+        )
+        eff_timeout = max(self.timeout_s, 3.0) if timeout_s is None else float(timeout_s)
+        resp = self.execute_python(code, timeout_s=eff_timeout)
+        if resp.get("status") != "ok":
+            return None
+        parsed = self._parse_json_output(resp)
+        if not parsed or not parsed.get("ok") or not parsed.get("b64"):
+            self.last_error = str((parsed or {}).get("reason", "No camera frame available in Kit"))
+            return None
+        try:
+            img_bytes = base64.b64decode(str(parsed["b64"]))
+            return decode_image_bytes(img_bytes)
+        except Exception as exc:
+            self.last_error = f"Failed to decode Kit camera frame: {exc}"
+            return None
 
 
 class WslNav2Client:
@@ -103,6 +359,7 @@ class WslNav2Client:
         self.last_error: str | None = None
 
     def probe(self) -> bool:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         try:
             res = subprocess.run(
                 [
@@ -112,8 +369,9 @@ class WslNav2Client:
                 ],
                 capture_output=True,
                 text=True,
-                timeout=8.0,
+                timeout=4.0,
                 check=False,
+                creationflags=flags,
             )
             nodes = res.stdout.splitlines() if res.returncode == 0 else []
             self.available = any("bt_navigator" in n for n in nodes)
@@ -281,6 +539,10 @@ class SimGo2Adapter(RobotHAL):
     @property
     def last_error(self) -> str | None:
         return self._last_error
+
+    @property
+    def nav2_available(self) -> bool:
+        return self._nav2_ready
 
     def connect(self) -> bool:
         kit_ok = bool(self.kit.connect())
@@ -511,10 +773,12 @@ class SimGo2Adapter(RobotHAL):
         rgb: np.ndarray | None = None
         if self.camera is not None:
             rgb = self.camera.fetch_latest_rgb(overlay=False)
+        if rgb is None and self._connected and hasattr(self.kit, "capture_frame"):
+            rgb = self.kit.capture_frame()
         if rgb is None:
             raise RuntimeError(
                 "No RGB frame available from Isaac FrontCamera / camera_bridge_node "
-                f"(url={self.cfg.camera_http_url})"
+                f"(url={self.cfg.camera_http_url}, kit={self.cfg.isaac_host}:{self.cfg.isaac_port})"
             )
         ts = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         return CapturedFrame(
