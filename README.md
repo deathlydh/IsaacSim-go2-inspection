@@ -22,9 +22,9 @@
 
 ### 1. Цифровой двойник цеха (NVIDIA Isaac Sim 6.1 + OpenUSD)
 - 4 технологические зоны (`34×22 м`): **Приёмка (`R01..R04`)**, **Электрощитовая (`E01..E04`)**, **Водоподготовка (`P01..P04`)**, **Вентиляция и воздух (`V01..V04`)**.
-- 16 инспекционных щитов с уникальными метками **AprilTag `tag36h11` (ID 1..16)**, 27 тайловыми 1K PBR-картами, 48-сегментными промышленными приборами (аналоговый термометр **WIKA/Ashcroft**, газоанализатор **CH₄ % LEL**, гигрометр **% RH**, **CO₂ NDIR ppm**), док-станцией зарядки (`[-12.0, -8.3]`) и артикулированным рабочим (`Worker01`) для сценария динамического препятствия.
+- 16 инспекционных щитов с уникальными метками **AprilTag `tag36h11` (ID 1..16)**, 27 тайловыми 1K PBR-картами, 48-сегментными промышленными приборами (аналоговый термометр **WIKA/Ashcroft**, газоанализатор **CH₄ % LEL**, гигрометр **% RH**, **CO₂ NDIR ppm**), док-станцией зарядки (`[-12.0, -8.3]`), двумя вариантами освещения (`normal` с подсветкой ферм/потолка и `challenging` для сложных условий) и **фотореалистичным рабочим NVIDIA (`male_adult_construction_01_new.usd`)** с ретаргетированными скелетными анимациями `idle`/`walk`.
 
-| Живой RTX-рендер станции `P01` + реальный CV (`4/4` точно, `47.4 мс`) | Общий вид PBR-цеха Factory V3 (NVIDIA Isaac Sim 6.1 RTX) |
+| Живой RTX-рендер станции `P01` + реальный CV (`4/4` точно, `45.2 мс`) | Общий вид PBR-цеха Factory V3 (NVIDIA Isaac Sim 6.1 RTX) |
 | :---: | :---: |
 | ![Живой RTX P01 с разметкой CV](reports/final_verification/scene_p01_cv_annotated.png) | ![Живой RTX обзор цеха](reports/final_verification/scene_overview.png) |
 
@@ -54,7 +54,8 @@
 
 ## Верификация и тестирование
 
-- **Юнит- и интеграционные тесты**: `python -m unittest discover -s tests -v` — **105/105 OK** (40 тестов V1 + 65 тестов V3).
+- **Юнит- и интеграционные тесты**: `python -m unittest discover -s tests -v` — **110/110 OK** (40 тестов V1 + 70 тестов V3, включая `SystemManager`, `SimGo2Adapter`, `TcpKitClient`, RTX-камеру `MockGo2Adapter` и офлайн-проверку USD-сцены).
+- **Живое подключение к NVIDIA Isaac Sim 6.1 (`127.0.0.1:8227`)**: 9 свежих RTX-рендеров (`1280×720`, `normal` + `challenging` + рабочий NVIDIA), 4/4 точное чтение CV на `P01` (`45.2 мс`), подтверждённое переключение `SystemManager.switch_mode("isaac")` + `TcpKitClient.execute_python()`.
 - **Сквозная проверка E2E (`http://localhost:8000`)**: все 11 живых сценариев, 4 PDF/CSV-экспорта и дымовой тест `launcher.py --no-browser` — **100% PASS** ([`reports/final_verification/e2e_summary.json`](reports/final_verification/e2e_summary.json)).
 - **Визуальная приёмка Chrome CDP (`1440×900`, 9 экранов)**: **0 ошибок консоли, 0 JS-исключений, 0 HTTP ≥ 400, 0 битых изображений** ([`reports/final_verification/visual_qa_cdp_report.json`](reports/final_verification/visual_qa_cdp_report.json)).
 

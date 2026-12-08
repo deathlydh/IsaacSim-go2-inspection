@@ -1,15 +1,15 @@
 {
   "base_url": "http://127.0.0.1:8000",
   "screenshots": {
-    "ui_01_overview.png": 277446,
-    "ui_02_map.png": 279282,
-    "ui_03_mission_editor.png": 265322,
-    "ui_04_active_mission.png": 552753,
-    "ui_05_results.png": 291331,
-    "ui_06_history.png": 272376,
-    "ui_07_reports.png": 214046,
-    "ui_08_settings.png": 207905,
-    "ui_09_demo_drawer.png": 259941
+    "ui_01_overview.png": 334684,
+    "ui_02_map.png": 272661,
+    "ui_03_mission_editor.png": 266205,
+    "ui_05_results.png": 301346,
+    "ui_06_history.png": 253417,
+    "ui_07_reports.png": 209777,
+    "ui_08_settings.png": 214763,
+    "ui_04_active_mission.png": 491773,
+    "ui_09_demo_drawer.png": 265012
   },
   "views": [
     {
@@ -17,8 +17,8 @@
       "brokenImgs": [],
       "canvases": [
         {
-          "w": 645,
-          "h": 320
+          "w": 644,
+          "h": 318
         }
       ],
       "rechartsSvgs": 0,
@@ -31,8 +31,8 @@
       "brokenImgs": [],
       "canvases": [
         {
-          "w": 830,
-          "h": 664
+          "w": 828,
+          "h": 663
         }
       ],
       "rechartsSvgs": 0,
@@ -45,8 +45,8 @@
       "brokenImgs": [],
       "canvases": [
         {
-          "w": 750,
-          "h": 310
+          "w": 748,
+          "h": 308
         }
       ],
       "rechartsSvgs": 0,
@@ -59,16 +59,17 @@
       "brokenImgs": [],
       "canvases": [],
       "rechartsSvgs": 0,
-      "bodyTextLen": 2378,
+      "bodyTextLen": 2494,
       "horizontalOverflow": false,
-      "view": "active_mission"
+      "view": "active_mission",
+      "capture_state": "obstacle_waiting"
     },
     {
-      "imgCount": 132,
+      "imgCount": 128,
       "brokenImgs": [],
       "canvases": [],
       "rechartsSvgs": 0,
-      "bodyTextLen": 16595,
+      "bodyTextLen": 16134,
       "horizontalOverflow": false,
       "view": "results"
     },
@@ -77,7 +78,7 @@
       "brokenImgs": [],
       "canvases": [],
       "rechartsSvgs": 1,
-      "bodyTextLen": 2422,
+      "bodyTextLen": 2421,
       "horizontalOverflow": false,
       "view": "history"
     },
@@ -86,7 +87,7 @@
       "brokenImgs": [],
       "canvases": [],
       "rechartsSvgs": 0,
-      "bodyTextLen": 7299,
+      "bodyTextLen": 7243,
       "horizontalOverflow": false,
       "view": "reports"
     },
@@ -95,21 +96,26 @@
       "brokenImgs": [],
       "canvases": [],
       "rechartsSvgs": 0,
-      "bodyTextLen": 2148,
+      "bodyTextLen": 2424,
       "horizontalOverflow": false,
-      "view": "settings"
+      "view": "settings",
+      "ros2_controls": {
+        "hasNav": true,
+        "hasMap": true,
+        "hasStop": true
+      }
     },
     {
       "imgCount": 1,
       "brokenImgs": [],
       "canvases": [
         {
-          "w": 645,
-          "h": 320
+          "w": 644,
+          "h": 318
         }
       ],
       "rechartsSvgs": 0,
-      "bodyTextLen": 5718,
+      "bodyTextLen": 5839,
       "horizontalOverflow": false,
       "view": "demo_drawer"
     }
