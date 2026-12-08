@@ -2,17 +2,22 @@
 from __future__ import annotations
 
 from pathlib import Path
+import socket
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from adapters.mock_go2 import MockGo2Adapter
+from adapters.sim_go2 import SimGo2Adapter, SimGo2Config
 from backend.database import DataService
 from backend.main import create_app
+from backend.system_manager import _win_to_wsl_path
 
 
 EXPECTED_13_TABLES = {
@@ -387,6 +392,166 @@ class TestBackendAPIAndDatabase(unittest.TestCase):
             timeout=15,
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_10_system_manager_isaac_adapter_loading_and_switch(self) -> None:
+        sys_mgr = self.app.state.services["system_manager"]
+        orig_port = sys_mgr.isaac_port
+        # Bind an ephemeral localhost listener (NEVER port 8227!) to test connect=True safely
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(4)
+        eph_port = srv.getsockname()[1]
+        stop_evt = threading.Event()
+
+        def _accept_loop() -> None:
+            srv.settimeout(0.1)
+            while not stop_evt.is_set():
+                try:
+                    conn, _ = srv.accept()
+                    conn.close()
+                except OSError:
+                    continue
+
+        t = threading.Thread(target=_accept_loop, daemon=True)
+        t.start()
+        try:
+            sys_mgr.isaac_port = eph_port
+            adapter = sys_mgr._load_optional_adapter("isaac")
+            self.assertIsNotNone(adapter)
+            self.assertIsInstance(adapter, SimGo2Adapter)
+            self.assertIsInstance(adapter.cfg, SimGo2Config)
+            self.assertEqual(adapter.cfg.isaac_host, sys_mgr.isaac_host)
+            self.assertEqual(adapter.cfg.isaac_port, eph_port)
+            self.assertEqual(adapter.cfg.ros_domain_wsl, sys_mgr.ros2_domain_wsl)
+            self.assertIsNone(sys_mgr._last_adapter_error)
+
+            with patch.object(adapter.nav2, "probe", return_value=False):
+                res = sys_mgr.switch_mode("isaac")
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["active_mode"], "isaac")
+            self.assertTrue(res["robot_connected"])
+            self.assertFalse(adapter.nav2_available)
+            st = sys_mgr.get_status()
+            self.assertEqual(st["active_mode"], "isaac")
+            self.assertTrue(st["robot_connected"])
+        finally:
+            sys_mgr.switch_mode("mock")
+            sys_mgr.isaac_port = orig_port
+            sys_mgr._extra_adapters.pop("isaac", None)
+            stop_evt.set()
+            srv.close()
+            t.join(timeout=1.0)
+
+    def test_11_ros2_stack_commands_modes_and_liveness_check(self) -> None:
+        sys_mgr = self.app.state.services["system_manager"]
+        orig_wsl = sys_mgr._wsl_available
+        sys_mgr._wsl_available = True
+        expected_win_py = _win_to_wsl_path(Path(sys.executable))
+
+        class _FakeProc:
+            def __init__(self, rc: int | None = None) -> None:
+                self._rc = rc
+                self.terminated = False
+
+            def poll(self) -> int | None:
+                return self._rc
+
+            def terminate(self) -> None:
+                self.terminated = True
+                self._rc = 0
+
+            def wait(self, timeout: float | None = None) -> int:
+                _ = timeout
+                return self._rc if self._rc is not None else 0
+
+            def kill(self) -> None:
+                self._rc = -9
+
+        launched_cmds: list[list[str]] = []
+        created_procs: list[_FakeProc] = []
+
+        def _fake_popen_alive(cmd: list[str], **kwargs: object) -> _FakeProc:
+            _ = kwargs
+            launched_cmds.append(cmd)
+            p = _FakeProc(rc=None)
+            created_procs.append(p)
+            return p
+
+        try:
+            with patch("backend.system_manager.subprocess.Popen", side_effect=_fake_popen_alive):
+                nav_res = sys_mgr.start_ros2_stack(mode="navigation", liveness_wait_s=0.01)
+
+            self.assertTrue(nav_res["ok"])
+            self.assertTrue(nav_res["relay_running"])
+            self.assertTrue(nav_res["nav2_running"])
+            self.assertEqual(nav_res["mode"], "navigation")
+            self.assertEqual(nav_res["ros2_mode"], "navigation")
+            self.assertEqual(len(launched_cmds), 2)
+
+            relay_bash = launched_cmds[0][-1]
+            nav2_bash = launched_cmds[1][-1]
+            self.assertIn("tools/ros/wsl_go2_relay.py", relay_bash)
+            self.assertIn("--kit-domain 44", relay_bash)
+            self.assertIn(f"--wsl-domain {sys_mgr.ros2_domain_wsl}", relay_bash)
+            self.assertIn("--camera", relay_bash)
+            self.assertIn(f"--windows-python '{expected_win_py}'", relay_bash)
+            self.assertIn("bash tools/ros/go2_nav2.sh --site factory_v2 navigation", nav2_bash)
+            self.assertEqual(sys_mgr.get_status()["ros2_nav2"]["ros2_mode"], "navigation")
+
+            # Switching to mapping terminates previous Nav2 process and launches mapping mode
+            old_nav2_proc = created_procs[1]
+            with patch("backend.system_manager.subprocess.Popen", side_effect=_fake_popen_alive):
+                map_res = sys_mgr.start_ros2_stack(mode="mapping", liveness_wait_s=0.01)
+
+            self.assertTrue(old_nav2_proc.terminated)
+            self.assertTrue(map_res["ok"])
+            self.assertEqual(map_res["mode"], "mapping")
+            self.assertEqual(map_res["ros2_mode"], "mapping")
+            self.assertIn("bash tools/ros/go2_nav2.sh --site factory_v2 mapping", launched_cmds[-1][-1])
+            self.assertEqual(sys_mgr.get_status()["ros2_nav2"]["ros2_mode"], "mapping")
+
+            stop_res = sys_mgr.stop_ros2_stack()
+            self.assertTrue(stop_res["ok"])
+            self.assertFalse(stop_res["relay_running"])
+            self.assertFalse(stop_res["nav2_running"])
+            self.assertIsNone(sys_mgr.get_status()["ros2_nav2"]["ros2_mode"])
+
+            # Verify liveness check detects immediate process crash and captures log tail
+            def _fake_popen_nav2_crash(cmd: list[str], **kwargs: object) -> _FakeProc:
+                is_nav2 = "go2_nav2.sh" in cmd[-1]
+                stdout_fh = kwargs.get("stdout")
+                if is_nav2 and stdout_fh is not None and hasattr(stdout_fh, "write"):
+                    stdout_fh.write(b"flock: lock busy on /tmp/go2-nav2-45.lock\n")
+                    stdout_fh.flush()
+                return _FakeProc(rc=2 if is_nav2 else None)
+
+            with patch("backend.system_manager.subprocess.Popen", side_effect=_fake_popen_nav2_crash):
+                crash_res = sys_mgr.start_ros2_stack(mode="navigation", liveness_wait_s=0.01)
+
+            self.assertFalse(crash_res["ok"])
+            self.assertTrue(crash_res["relay_running"])
+            self.assertFalse(crash_res["nav2_running"])
+            self.assertIn("nav2", crash_res["diagnostics"])
+            self.assertEqual(crash_res["diagnostics"]["nav2"]["returncode"], 2)
+            self.assertIn("lock busy", crash_res["diagnostics"]["nav2"]["log_tail"])
+            self.assertIn("lock busy", crash_res["message"])
+            sys_mgr.stop_ros2_stack()
+
+            # Verify REST endpoint accepts empty body (default navigation), mapping, and rejects invalid mode
+            with patch.object(sys_mgr, "start_ros2_stack", return_value={"ok": True, "mode": "navigation"}) as m_start:
+                r_default = self.client.post("/api/v1/system/ros2/start")
+                self.assertEqual(r_default.status_code, 200)
+                m_start.assert_called_with(mode="navigation")
+
+                r_map = self.client.post("/api/v1/system/ros2/start", json={"mode": "mapping"})
+                self.assertEqual(r_map.status_code, 200)
+                m_start.assert_called_with(mode="mapping")
+
+                r_bad = self.client.post("/api/v1/system/ros2/start", json={"mode": "invalid_mode"})
+                self.assertEqual(r_bad.status_code, 422)
+        finally:
+            sys_mgr.stop_ros2_stack()
+            sys_mgr._wsl_available = orig_wsl
 
 
 if __name__ == "__main__":

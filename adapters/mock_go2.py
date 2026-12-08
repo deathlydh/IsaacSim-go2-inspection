@@ -37,8 +37,10 @@ from backend.models import STATION_TAG_MAP, ZONE_LABELS_RU
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SITE_JSON = REPO_ROOT / "sites" / "factory_v2" / "site.json"
 DEFAULT_EVAL_JSON = REPO_ROOT / "sites" / "factory_v2" / "evaluation.json"
+DEFAULT_CAMERA_VIEWS_DIR = REPO_ROOT / "assets" / "ui_camera_views"
 
 DOCK_XY: tuple[float, float] = (-12.0, -8.3)
+_FONT_CACHE: dict[tuple[int, bool], ImageFont.FreeTypeFont | ImageFont.ImageFont] = {}
 
 # Axis-aligned bounding boxes [xmin, xmax, ymin, ymax] for Factory V2 walls & equipment
 # (derived from tools/isaac/factory_v2_hall.py).
@@ -77,18 +79,26 @@ def _utc_now_iso() -> str:
 
 
 def _load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    key = (int(size), bool(bold))
+    cached = _FONT_CACHE.get(key)
+    if cached is not None:
+        return cached
     candidates = (
-        [r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\arial.ttf"]
+        [r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\arial.ttf"]
         if bold
-        else [r"C:\Windows\Fonts\arial.ttf", r"C:\Windows\Fonts\segoeui.ttf"]
+        else [r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\arial.ttf"]
     )
     for path in candidates:
         if Path(path).is_file():
             try:
-                return ImageFont.truetype(path, size)
+                font = ImageFont.truetype(path, size)
+                _FONT_CACHE[key] = font
+                return font
             except Exception:
                 pass
-    return ImageFont.load_default()
+    font = ImageFont.load_default()
+    _FONT_CACHE[key] = font
+    return font
 
 
 # Canonical 7-segment bitmaps: segments (a, b, c, d, e, f, g)
@@ -677,9 +687,13 @@ class MockGo2Adapter(RobotHAL):
         battery_charge_pct_per_s: float = 9.0,
         obstacle_stop_distance_m: float = 1.0,
         obstacle_wait_limit_s: float = 10.0,
+        camera_views_dir: str | Path | None = None,
     ) -> None:
         self._lock = threading.RLock()
         self.site_json_path = Path(site_json_path)
+        self.camera_views_dir = Path(camera_views_dir) if camera_views_dir is not None else DEFAULT_CAMERA_VIEWS_DIR
+        self._camera_view_cache: dict[str, tuple[float, np.ndarray]] = {}
+        self._corridor_phase: float = 0.0
         self.site_data = json.loads(self.site_json_path.read_text(encoding="utf-8"))
         self.world_waypoints: dict[str, tuple[float, float]] = {
             k: (float(v[0]), float(v[1]))
@@ -1204,79 +1218,319 @@ class MockGo2Adapter(RobotHAL):
             pose = RobotPose(self._pose.x, self._pose.y, self._pose.yaw_deg)
             return self.render_corridor_view(pose)
 
-    def render_corridor_view(self, pose: RobotPose) -> np.ndarray:
-        """Render crisp 1st-person industrial hall HUD frame while driving between stations."""
-        w, h = 960, 540
+    def _load_camera_view(self, view_key: str) -> np.ndarray | None:
+        """Load and cache an RTX camera PNG from ``assets/ui_camera_views/scene_<key>.png``."""
+        img_path = self.camera_views_dir / f"scene_{view_key}.png"
+        if not img_path.is_file():
+            return None
+        try:
+            mtime = img_path.stat().st_mtime
+        except OSError:
+            return None
+        cached = self._camera_view_cache.get(view_key)
+        if cached is not None and cached[0] == mtime:
+            return cached[1]
+        try:
+            bgr = cv2.imread(str(img_path), cv2.IMREAD_COLOR)
+            if bgr is None:
+                return None
+            rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+            self._camera_view_cache[view_key] = (mtime, rgb)
+            return rgb
+        except Exception:
+            return None
+
+    def _resolve_camera_zone(self, pose: RobotPose) -> tuple[str, str, tuple[str, ...]]:
+        """Map robot world (x, y) coordinates to Factory V2 zone and prioritized RTX view keys."""
+        if math.hypot(pose.x - DOCK_XY[0], pose.y - DOCK_XY[1]) <= 3.2 or (pose.x < -9.5 and pose.y < -5.8):
+            return ("dock", "ПРИЁМКА • ДОК-СТАНЦИЯ", ("dock", "receiving", "overview"))
+        if pose.x <= -9.4 and pose.y <= 3.0:
+            return ("receiving", "ПРИЁМКА", ("receiving", "dock", "overview"))
+        if -10.5 <= pose.x <= -0.2 and pose.y >= 5.2:
+            return ("electrical", "ЭЛЕКТРОЩИТОВАЯ", ("electrical", "overview"))
+        if pose.x >= 9.0:
+            return ("air", "ВЕНТИЛЯЦИЯ И ВОЗДУХ", ("air", "overview"))
+        if -5.0 <= pose.x <= 9.0 and -3.5 <= pose.y <= 5.5:
+            return ("water", "ВОДОПОДГОТОВКА", ("water", "overview"))
+        label = "ЦЕХ-2 • ОБЪЕЗДНОЙ КОРИДОР" if self._rerouting else "ЦЕХ-2 • ОБЩИЙ ВИД"
+        return ("overview", label, ("overview", "water", "dock"))
+
+    @staticmethod
+    def _crop_kinematic_rtx(
+        src_rgb: np.ndarray,
+        pose: RobotPose,
+        speed_mps: float,
+        phase: float,
+        out_size: tuple[int, int] = (960, 540),
+        zoom_override: float | None = None,
+    ) -> np.ndarray:
+        """Apply smooth kinematic pan, zoom, and subtle quadruped head-bob crop to an RTX render."""
+        sh, sw = src_rgb.shape[:2]
+        out_w, out_h = out_size
+        if zoom_override is not None:
+            zoom = float(np.clip(zoom_override, 0.72, 0.96))
+        else:
+            zoom = float(np.clip(0.88 + 0.03 * math.sin(pose.x * 0.35 + pose.y * 0.25), 0.84, 0.93))
+
+        cw = max(64, min(sw, int(round(sw * zoom))))
+        ch = max(36, min(sh, int(round(cw * (out_h / out_w)))))
+        if ch > sh:
+            ch = sh
+            cw = max(64, min(sw, int(round(ch * (out_w / out_h)))))
+
+        margin_x = max(0, sw - cw)
+        margin_y = max(0, sh - ch)
+
+        pan_norm = float(
+            np.clip(
+                0.62 * math.sin(math.radians(pose.yaw_deg)) + 0.38 * math.sin(pose.x * 0.28 - pose.y * 0.19),
+                -1.0,
+                1.0,
+            )
+        )
+        bob_amp = 0.42 if speed_mps > 0.05 else 0.12
+        bob_freq = 2.4 if speed_mps > 0.05 else 0.55
+        bob_norm = float(np.clip(bob_amp * math.sin(phase * bob_freq), -1.0, 1.0))
+
+        x0 = int(round(margin_x * (0.5 + 0.45 * pan_norm)))
+        y0 = int(round(margin_y * (0.5 + 0.45 * bob_norm)))
+        x0 = max(0, min(margin_x, x0))
+        y0 = max(0, min(margin_y, y0))
+
+        cropped = src_rgb[y0 : y0 + ch, x0 : x0 + cw]
+        interp = cv2.INTER_AREA if cw >= out_w else cv2.INTER_LINEAR
+        return cv2.resize(cropped, (out_w, out_h), interpolation=interp)
+
+    @staticmethod
+    def _blend_rect(
+        img: np.ndarray,
+        x1: int,
+        y1: int,
+        x2: int,
+        y2: int,
+        color: tuple[int, int, int],
+        alpha: float,
+    ) -> None:
+        h, w = img.shape[:2]
+        rx1, ry1 = max(0, x1), max(0, y1)
+        rx2, ry2 = min(w, x2), min(h, y2)
+        if rx2 <= rx1 or ry2 <= ry1:
+            return
+        roi = img[ry1:ry2, rx1:rx2].astype(np.float32)
+        col = np.array(color, dtype=np.float32)
+        img[ry1:ry2, rx1:rx2] = np.clip(roi * (1.0 - alpha) + col * alpha, 0, 255).astype(np.uint8)
+
+    def _render_procedural_corridor_bg(self, pose: RobotPose, w: int, h: int) -> np.ndarray:
+        """Clean procedural corridor fallback used ONLY if RTX PNG views are missing."""
         img = np.zeros((h, w, 3), dtype=np.uint8)
-        # Ceiling & walls gradient
         img[: h // 2, :] = (24, 32, 44)
         img[h // 2 :, :] = (46, 52, 60)
 
-        # Vanishing point shifts slightly with yaw
         vx_pt = int(w * 0.5 + math.sin(math.radians(pose.yaw_deg)) * 35)
         vy_pt = int(h * 0.46)
-        # Industrial hall perspective lines
         for corner in ((0, 0), (w, 0), (0, h), (w, h)):
             cv2.line(img, (vx_pt, vy_pt), corner, (66, 78, 92), 2, cv2.LINE_AA)
-        # Floor perspective grid & yellow safety lane markings
         for k in range(1, 7):
             t = (k / 6.0) ** 1.5
             y_line = int(vy_pt + (h - vy_pt) * t)
             cv2.line(img, (0, y_line), (w, y_line), (58, 66, 76), 1)
         cv2.line(img, (vx_pt - 45, vy_pt + 20), (int(w * 0.16), h), (220, 170, 32), 4, cv2.LINE_AA)
         cv2.line(img, (vx_pt + 45, vy_pt + 20), (int(w * 0.84), h), (220, 170, 32), 4, cv2.LINE_AA)
-
-        # Overhead lighting strips
         for k in range(1, 5):
             t = k / 5.0
             ly = int(vy_pt * (1.0 - t * 0.78))
             half_w = int(60 + 220 * t)
             cv2.rectangle(img, (vx_pt - half_w, ly - 5), (vx_pt + half_w, ly + 5), (195, 228, 245), -1)
 
-        # Draw hi-vis humanoid worker if obstacle detected
         if self._obstacle_detected:
             wx, wy = vx_pt, int(h * 0.54)
-            # Boots / legs
             cv2.rectangle(img, (wx - 34, wy + 30), (wx - 8, wy + 130), (35, 42, 54), -1)
             cv2.rectangle(img, (wx + 8, wy + 30), (wx + 34, wy + 130), (35, 42, 54), -1)
-            # Hi-vis vest torso
             cv2.rectangle(img, (wx - 46, wy - 60), (wx + 46, wy + 35), (242, 188, 20), -1)
             cv2.rectangle(img, (wx - 46, wy - 20), (wx + 46, wy - 6), (235, 245, 250), -1)
             cv2.rectangle(img, (wx - 46, wy + 6), (wx + 46, wy + 20), (235, 245, 250), -1)
-            # Hard hat & head
             cv2.circle(img, (wx, wy - 86), 22, (215, 178, 148), -1)
             cv2.ellipse(img, (wx, wy - 96), (28, 16), 0, 180, 360, (245, 200, 18), -1)
-            # Warning banner
-            cv2.rectangle(img, (w // 2 - 220, 48), (w // 2 + 220, 96), (185, 28, 28), -1)
-            dist_s = f"{self._obstacle_distance_m or 1.0:.2f}m"
-            wait_s = f"{self._obstacle_wait_elapsed_s:.1f}/{self.obstacle_wait_limit_s:.0f}s"
-            cv2.putText(
-                img,
-                f"OBSTACLE {dist_s} | WAIT {wait_s}",
-                (w // 2 - 195, 80),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.72,
-                (255, 255, 255),
-                2,
-                cv2.LINE_AA,
+        return img
+
+    def render_corridor_view(self, pose: RobotPose) -> np.ndarray:
+        """Render photorealistic RTX 1st-person industrial view with kinematic motion & SCADA HUD."""
+        w, h = 960, 540
+        speed_mps = math.hypot(self._vx, self._vy) + 0.25 * abs(self._wz)
+        self._corridor_phase += 0.32 if speed_mps > 0.05 else 0.14
+        phase = self._corridor_phase
+
+        _zone_key, zone_label_ru, candidates = self._resolve_camera_zone(pose)
+
+        used_rtx = False
+        used_worker_rtx = False
+        img: np.ndarray | None = None
+
+        if self._obstacle_detected:
+            worker_src = self._load_camera_view("worker")
+            if worker_src is not None:
+                dist_m = float(self._obstacle_distance_m or 1.05)
+                # Keep full worker (hard hat to boots) visible inside the frame with subtle distance framing
+                worker_zoom = float(np.clip(0.95 + (dist_m - 1.0) * 0.04, 0.94, 0.98))
+                img = self._crop_kinematic_rtx(
+                    worker_src, pose, speed_mps=0.0, phase=phase, out_size=(w, h), zoom_override=worker_zoom
+                )
+                used_rtx = True
+                used_worker_rtx = True
+
+        if img is None:
+            for key in candidates:
+                src = self._load_camera_view(key)
+                if src is not None:
+                    img = self._crop_kinematic_rtx(src, pose, speed_mps=speed_mps, phase=phase, out_size=(w, h))
+                    used_rtx = True
+                    break
+
+        if img is None:
+            img = self._render_procedural_corridor_bg(pose, w, h)
+
+        if self._lighting == "challenging":
+            img_f = img.astype(np.float32)
+            img_f[:, :, 0] *= 0.86
+            img_f[:, :, 1] *= 0.80
+            img_f[:, :, 2] *= 0.74
+            img = np.clip(img_f, 0, 255).astype(np.uint8)
+
+        # Dynamic obstacle safety bounding box + live wait timer overlay
+        obstacle_bbox: tuple[int, int, int, int] | None = None
+        if self._obstacle_detected:
+            if used_worker_rtx:
+                bx1, by1, bx2, by2 = int(w * 0.39), 40, int(w * 0.61), h - 32
+            else:
+                vx_pt = int(w * 0.5 + math.sin(math.radians(pose.yaw_deg)) * 35)
+                bx1, by1, bx2, by2 = vx_pt - 72, int(h * 0.30), vx_pt + 72, int(h * 0.82)
+            obstacle_bbox = (bx1, by1, bx2, by2)
+            self._blend_rect(img, bx1, by1, bx2, by2, (239, 68, 68), 0.11)
+            # Crisp crimson bounding box & reinforced corner brackets
+            cv2.rectangle(img, (bx1, by1), (bx2, by2), (239, 68, 68), 2, cv2.LINE_AA)
+            corner = 22
+            for cx, cy, sx, sy in (
+                (bx1, by1, 1, 1),
+                (bx2, by1, -1, 1),
+                (bx1, by2, 1, -1),
+                (bx2, by2, -1, -1),
+            ):
+                cv2.line(img, (cx, cy), (cx + sx * corner, cy), (255, 92, 92), 4, cv2.LINE_AA)
+                cv2.line(img, (cx, cy), (cx, cy + sy * corner), (255, 92, 92), 4, cv2.LINE_AA)
+            # Subtle perimeter safety frame
+            cv2.rectangle(img, (2, 36), (w - 3, h - 28), (220, 38, 38), 2)
+
+            # Crimson obstacle distance pill cleanly docked on top-left (never covering worker head)
+            tag_x1, tag_y1, tag_x2, tag_y2 = 16, 46, 256, 76
+            self._blend_rect(img, tag_x1, tag_y1, tag_x2, tag_y2, (195, 24, 38), 0.90)
+            cv2.rectangle(img, (tag_x1, tag_y1), (tag_x2, tag_y2), (255, 110, 110), 1)
+            # Subtle leader line connecting distance tag to bounding box corner
+            cv2.line(img, (tag_x2, (tag_y1 + tag_y2) // 2), (bx1, by1 + 20), (248, 113, 113), 1, cv2.LINE_AA)
+
+            # Wait progress bar panel (top-right under HUD bar)
+            bar_x1, bar_y1, bar_x2, bar_y2 = w - 264, 46, w - 16, 102
+            self._blend_rect(img, bar_x1, bar_y1, bar_x2, bar_y2, (28, 12, 18), 0.80)
+            cv2.rectangle(img, (bar_x1, bar_y1), (bar_x2, bar_y2), (239, 68, 68), 1)
+            wait_limit = max(0.1, float(self.obstacle_wait_limit_s))
+            frac = float(np.clip(self._obstacle_wait_elapsed_s / wait_limit, 0.0, 1.0))
+            pb_x1, pb_y1, pb_x2, pb_y2 = bar_x1 + 12, bar_y2 - 14, bar_x2 - 12, bar_y2 - 6
+            cv2.rectangle(img, (pb_x1, pb_y1), (pb_x2, pb_y2), (65, 28, 34), -1)
+            fill_x = pb_x1 + int(round((pb_x2 - pb_x1) * frac))
+            if fill_x > pb_x1:
+                cv2.rectangle(img, (pb_x1, pb_y1), (fill_x, pb_y2), (248, 113, 113), -1)
+
+        # Minimal translucent top & bottom SCADA HUD strips
+        self._blend_rect(img, 0, 0, w, 34, (8, 13, 24), 0.72)
+        cv2.line(img, (0, 34), (w, 34), (30, 58, 82), 1)
+        self._blend_rect(img, 0, h - 26, w, h, (8, 13, 24), 0.66)
+        cv2.line(img, (0, h - 26), (w, h - 26), (30, 58, 82), 1)
+
+        # Status dot in top-left
+        dot_color = (
+            (239, 68, 68)
+            if (self._estop_active or self._obstacle_detected)
+            else ((245, 158, 11) if self._rerouting else ((16, 185, 129) if self._charging else (6, 182, 212)))
+        )
+        cv2.circle(img, (18, 17), 5, dot_color, -1, cv2.LINE_AA)
+
+        if self._estop_active:
+            self._blend_rect(img, w // 2 - 220, h // 2 - 34, w // 2 + 220, h // 2 + 34, (175, 20, 28), 0.88)
+            cv2.rectangle(img, (w // 2 - 220, h // 2 - 34), (w // 2 + 220, h // 2 + 34), (255, 120, 120), 2)
+
+        # Crisp Russian Cyrillic typography via cached Pillow TTF fonts
+        pil = Image.fromarray(img)
+        draw = ImageDraw.Draw(pil)
+        f_top_bold = _load_font(14, bold=True)
+        f_top = _load_font(13, bold=False)
+        f_sub = _load_font(12, bold=False)
+        f_badge = _load_font(13, bold=True)
+
+        draw.text((32, 8), f"GO2 FRONT CAM  •  {zone_label_ru}", fill=(226, 242, 255), font=f_top_bold)
+
+        right_hud = (
+            f"X {pose.x:+.2f} м  Y {pose.y:+.2f} м  Ψ {pose.yaw_deg:+.0f}°   |   "
+            f"АКБ {self._battery_pct:.0f}%   |   "
+            f"{'РУЧН' if self._manual_mode else 'АВТО'}"
+        )
+        draw.text((w - 395, 9), right_hud, fill=(148, 226, 245), font=f_top)
+
+        if self._estop_active:
+            state_txt = "E-STOP АКТИВЕН"
+            state_col = (255, 130, 130)
+        elif self._obstacle_detected:
+            state_txt = "ОСТАНОВКА: ЧЕЛОВЕК В КОРИДОРЕ"
+            state_col = (255, 145, 145)
+        elif self._rerouting:
+            state_txt = "ОБЪЕЗД ПО ЮЖНОМУ КОРИДОРУ"
+            state_col = (252, 211, 77)
+        elif self._charging:
+            state_txt = "ЗАРЯДКА НА ДОК-СТАНЦИИ"
+            state_col = (110, 231, 183)
+        else:
+            state_txt = "ШТАТНЫЙ ОБХОД"
+            state_col = (165, 243, 252)
+
+        src_tag = "RTX ВИД" if used_rtx else "СХЕМА"
+        draw.text(
+            (14, h - 20),
+            f"{src_tag}  •  V = {speed_mps:.2f} м/с  •  {state_txt}",
+            fill=state_col,
+            font=f_sub,
+        )
+        draw.text((w - 205, h - 20), "ЦЕХ-2 • FACTORY V2 • MOCK", fill=(148, 163, 184), font=f_sub)
+
+        if self._obstacle_detected and obstacle_bbox is not None:
+            dist_m = float(self._obstacle_distance_m or 1.05)
+            draw.text(
+                (28, 52),
+                f"ПРЕПЯТСТВИЕ • {dist_m:.2f} м",
+                fill=(255, 255, 255),
+                font=f_badge,
+            )
+            bar_x1, bar_y1 = w - 264, 46
+            draw.text(
+                (bar_x1 + 12, bar_y1 + 7),
+                f"ОЖИДАНИЕ {self._obstacle_wait_elapsed_s:.1f} / {self.obstacle_wait_limit_s:.1f} с",
+                fill=(254, 202, 202),
+                font=f_badge,
+            )
+            draw.text(
+                (bar_x1 + 12, bar_y1 + 25),
+                "Ожидание освобождения прохода",
+                fill=(203, 213, 225),
+                font=f_sub,
             )
 
-        # Clean top-left / bottom HUD telemetry strip
-        cv2.rectangle(img, (0, 0), (w, 34), (10, 16, 26), -1)
-        cv2.putText(
-            img,
-            f"GO2 FRONT CAM | X={pose.x:+.2f}m Y={pose.y:+.2f}m YAW={pose.yaw_deg:+.0f}deg | BAT {self._battery_pct:.0f}%",
-            (16, 23),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.55,
-            (120, 235, 250),
-            1,
-            cv2.LINE_AA,
-        )
         if self._estop_active:
-            cv2.rectangle(img, (w // 2 - 140, h // 2 - 30), (w // 2 + 140, h // 2 + 30), (200, 24, 24), -1)
-            cv2.putText(img, "E-STOP ACTIVE", (w // 2 - 110, h // 2 + 10), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2, cv2.LINE_AA)
-        return img
+            f_estop = _load_font(22, bold=True)
+            draw.text(
+                (w // 2 - 190, h // 2 - 14),
+                "АВАРИЙНАЯ ОСТАНОВКА (E-STOP)",
+                fill=(255, 255, 255),
+                font=f_estop,
+            )
+
+        return np.array(pil)
 
     # --- Waypoint Graph & Path Planning ---
     def _build_navigation_graph(self) -> dict[str, list[tuple[str, float]]]:

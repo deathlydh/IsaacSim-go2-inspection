@@ -12,7 +12,7 @@ import json
 import os
 from pathlib import Path
 import threading
-from typing import Any
+from typing import Any, Literal
 
 import cv2
 from fastapi import Body, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
@@ -20,6 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 import numpy as np
 from PIL import Image
+from pydantic import BaseModel
 
 from adapters.mock_go2 import DOCK_XY, FACTORY_V2_OBSTACLES, MockGo2Adapter
 from backend.camera_stream import CameraStreamManager
@@ -56,6 +57,10 @@ from mission.outbox import PersistentOutbox
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SITE_JSON_PATH = REPO_ROOT / "sites" / "factory_v2" / "site.json"
 FRONTEND_DIST_DIR = REPO_ROOT / "frontend" / "dist"
+
+
+class Ros2StartRequest(BaseModel):
+    mode: Literal["navigation", "mapping"] = "navigation"
 
 
 class EventBroadcastHub:
@@ -279,8 +284,12 @@ def create_app(
         return svc()["system_manager"].probe_isaac_sim()
 
     @app.post("/api/v1/system/ros2/start")
-    def post_ros2_start() -> dict[str, Any]:
-        return svc()["system_manager"].start_ros2_stack()
+    def post_ros2_start(req: Ros2StartRequest | None = Body(default=None)) -> dict[str, Any]:
+        mode = req.mode if req is not None else "navigation"
+        try:
+            return svc()["system_manager"].start_ros2_stack(mode=mode)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
 
     @app.post("/api/v1/system/ros2/stop")
     def post_ros2_stop() -> dict[str, Any]:

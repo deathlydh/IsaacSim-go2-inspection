@@ -18,7 +18,7 @@ import {
   WifiOff,
   ChevronDown,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, getLastRos2Mode } from '../api/client';
 import { ADAPTER_MODE_META } from '../constants/factory';
 import { useApp } from '../context/AppContext';
 import type { AdapterMode } from '../types/api';
@@ -46,6 +46,10 @@ export const TopBar: React.FC = () => {
   const linkUp = systemStatus.ui_link_up && telemetry.comms.ui_link_up;
   const outboxCount = Math.max(systemStatus.outbox_pending, telemetry.comms.outbox_pending);
   const rosRunning = systemStatus.ros2_nav2.relay_running || systemStatus.ros2_nav2.nav2_running;
+  const activeRosMode = rosRunning
+    ? getLastRos2Mode() ??
+      (systemStatus.ros2_nav2.message?.toLowerCase().includes('картир') ? 'mapping' : 'navigation')
+    : null;
 
   const handleProbeIsaac = async () => {
     setProbingIsaac(true);
@@ -75,11 +79,16 @@ export const TopBar: React.FC = () => {
   const handleToggleRos2 = async () => {
     setTogglingRos(true);
     try {
-      const res = rosRunning ? await api.stopRos2() : await api.startRos2();
+      const res = rosRunning ? await api.stopRos2() : await api.startRos2('navigation');
       await refreshStatus();
+      const succeeded = rosRunning || res.ok !== false;
       pushToast({
-        type: 'info',
-        title: rosRunning ? 'Стек ROS 2 Nav2 остановлен' : 'Запуск стека ROS 2 Nav2 (WSL2)',
+        type: succeeded ? (rosRunning ? 'info' : 'success') : 'warning',
+        title: rosRunning
+          ? 'Стек ROS 2 Nav2 остановлен'
+          : succeeded
+            ? 'Стек ROS 2 Nav2 запущен (навигация)'
+            : 'Ошибка запуска ROS 2 Nav2 (WSL2)',
         detail: res.message || `Домен ROS_DOMAIN_ID=${systemStatus.ros2_nav2.domain_wsl}`,
       });
     } catch (err) {
@@ -237,12 +246,16 @@ export const TopBar: React.FC = () => {
           disabled={togglingRos}
           title={
             rosRunning
-              ? 'Нажмите, чтобы остановить фоновый стек ROS 2 Nav2 (WSL2)'
-              : 'Нажмите, чтобы запустить фоновый стек ROS 2 Nav2 (WSL2) без терминала'
+              ? `Активен режим: ${
+                  activeRosMode === 'mapping' ? 'Картирование (SLAM)' : 'Навигация (Nav2)'
+                }. Нажмите, чтобы остановить фоновый стек ROS 2 (WSL2)`
+              : 'Нажмите, чтобы запустить фоновый стек ROS 2 Nav2 (навигация по сохранённой карте) без терминала'
           }
           className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs font-medium transition-colors ${
             rosRunning
-              ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200 hover:bg-cyan-500/25'
+              ? activeRosMode === 'mapping'
+                ? 'bg-amber-500/15 border-amber-400/40 text-amber-200 hover:bg-amber-500/25'
+                : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200 hover:bg-cyan-500/25'
               : 'bg-slate-800/80 border-slate-700/80 text-slate-300 hover:border-cyan-500/40 hover:text-cyan-200'
           }`}
         >
@@ -253,9 +266,24 @@ export const TopBar: React.FC = () => {
           )}
           <span className="hidden lg:inline">ROS 2 Nav2</span>
           <span className="lg:hidden">ROS2</span>
+          {rosRunning && activeRosMode && (
+            <span
+              className={`px-1 py-0.5 rounded text-[10px] font-bold leading-none ${
+                activeRosMode === 'mapping'
+                  ? 'bg-amber-500/25 text-amber-100'
+                  : 'bg-cyan-500/25 text-cyan-100'
+              }`}
+            >
+              {activeRosMode === 'mapping' ? 'SLAM' : 'NAV'}
+            </span>
+          )}
           <span
             className={`w-1.5 h-1.5 rounded-full ${
-              rosRunning ? 'bg-cyan-400 animate-pulse' : 'bg-slate-500'
+              rosRunning
+                ? activeRosMode === 'mapping'
+                  ? 'bg-amber-400 animate-pulse'
+                  : 'bg-cyan-400 animate-pulse'
+                : 'bg-slate-500'
             }`}
           />
         </button>
