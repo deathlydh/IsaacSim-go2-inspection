@@ -23,11 +23,11 @@ def send(pipe, index, payload):
     pipe.flush()
 
 
-def read_pipe(pipe, incoming, allowed):
+def read_pipe(pipe, incoming, allowed, max_size=1024 * 1024):
     try:
         while header := pipe.read(HEADER.size):
             index, size = HEADER.unpack(header)
-            if index not in allowed or not 0 < size <= 1024 * 1024:
+            if index not in allowed or not 0 < size <= max_size:
                 raise ValueError("Unexpected ROS relay frame")
             payload = pipe.read(size)
             if len(payload) != size:
@@ -39,13 +39,13 @@ def read_pipe(pipe, incoming, allowed):
         incoming.put(None)
 
 
-def relay(windows, source, sink, domain):
+def relay(windows, source, sink, domain, *, include_camera=False):
     import rclpy
     from geometry_msgs.msg import TwistStamped
     from nav_msgs.msg import Odometry
     from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
     from rosgraph_msgs.msg import Clock
-    from sensor_msgs.msg import LaserScan
+    from sensor_msgs.msg import CameraInfo, Image, LaserScan
     from tf2_msgs.msg import TFMessage
 
     streams = [
@@ -56,10 +56,20 @@ def relay(windows, source, sink, domain):
         (Clock, "/clock", QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)),
         (TwistStamped, "/cmd_vel", 1),
     ]
-    outbound = (0, 1, 2, 3, 4) if windows else (5,)
-    inbound = (5,) if windows else (0, 1, 2, 3, 4)
+    if include_camera:
+        cam_qos = QoSProfile(depth=2, reliability=ReliabilityPolicy.BEST_EFFORT)
+        streams.extend([
+            (Image, "/camera/front/image_raw", cam_qos),
+            (CameraInfo, "/camera/front/camera_info", cam_qos),
+        ])
+    win_out = (0, 1, 2, 3, 4, 6, 7) if include_camera else (0, 1, 2, 3, 4)
+    outbound = win_out if windows else (5,)
+    inbound = (5,) if windows else win_out
+    max_frame_bytes = 8 * 1024 * 1024 if include_camera else 1024 * 1024
     incoming = Queue(maxsize=128)
-    reader = threading.Thread(target=read_pipe, args=(source, incoming, inbound), daemon=True)
+    reader = threading.Thread(
+        target=read_pipe, args=(source, incoming, inbound, max_frame_bytes), daemon=True
+    )
     rclpy.init(args=[], domain_id=domain)
     try:
         node = rclpy.create_node("go2_relay_windows" if windows else "go2_relay_wsl", enable_rosout=False)
@@ -98,7 +108,7 @@ def win_worker(args):
         os.environ["PATH"] = str(prefix / "lib") + os.pathsep + os.environ.get("PATH", "")
         os.environ["AMENT_PREFIX_PATH"] = str(prefix)
         os.environ["RMW_IMPLEMENTATION"] = "rmw_fastrtps_cpp"
-        relay(True, sys.stdin.buffer, sys.stdout.buffer, args.kit_domain)
+        relay(True, sys.stdin.buffer, sys.stdout.buffer, args.kit_domain, include_camera=args.camera)
 
 
 def wsl_worker(args):
@@ -107,9 +117,11 @@ def wsl_worker(args):
     worker = subprocess.check_output(["wslpath", "-w", str(Path(__file__).resolve())], text=True).strip()
     command = [args.windows_python, "-u", worker, "--windows-worker", "--isaac-dir", args.isaac_dir,
                "--windows-distro", args.windows_distro, "--kit-domain", str(args.kit_domain)]
+    if args.camera:
+        command.append("--camera")
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
         try:
-            relay(False, process.stdout, process.stdin, args.wsl_domain)
+            relay(False, process.stdout, process.stdin, args.wsl_domain, include_camera=args.camera)
         finally:
             process.stdin.close()
             try:
@@ -133,6 +145,8 @@ if __name__ == "__main__":
     parser.add_argument("--windows-distro", default="jazzy", choices=("jazzy", "humble"))
     parser.add_argument("--kit-domain", default=0, type=int)
     parser.add_argument("--wsl-domain", default=42, type=int)
+    parser.add_argument("--camera", action="store_true",
+                        help="Also relay /camera/front/image_raw and /camera/front/camera_info")
     options = parser.parse_args()
     try:
         win_worker(options) if options.windows_worker else wsl_worker(options)

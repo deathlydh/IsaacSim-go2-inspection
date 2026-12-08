@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "robot_id": "unitree_go2_edu",
+  "display_name": "Unitree Go2 EDU (Sim-to-Real Production Profile)",
+  "sdk": {
+    "name": "unitree_sdk2",
+    "dds_middleware": "rmw_cyclonedds_cpp",
+    "network_interface": "eth0",
+    "robot_ip": "192.168.123.161",
+    "ros_domain_id": 0
+  },
+  "topics": {
+    "sport_request": {
+      "name": "/api/sport/request",
+      "type": "unitree_api/msg/Request"
+    },
+    "sport_state": {
+      "name": "/ut/sportstate",
+      "type": "unitree_go/msg/SportModeState"
+    },
+    "low_state": {
+      "name": "/ut/lowstate",
+      "type": "unitree_go/msg/LowState"
+    },
+    "lidar_cloud": {
+      "name": "/utlidar/cloud",
+      "type": "sensor_msgs/msg/PointCloud2"
+    },
+    "lidar_scan": {
+      "name": "/scan",
+      "type": "sensor_msgs/msg/LaserScan"
+    },
+    "front_camera_image": {
+      "name": "/camera/color/image_raw",
+      "type": "sensor_msgs/msg/Image"
+    },
+    "front_camera_info": {
+      "name": "/camera/color/camera_info",
+      "type": "sensor_msgs/msg/CameraInfo"
+    },
+    "nav2_action": {
+      "name": "/navigate_to_pose",
+      "type": "nav2_msgs/action/NavigateToPose"
+    }
+  },
+  "sport_api_ids": {
+    "damp": 1001,
+    "balance_stand": 1002,
+    "stop_move": 1003,
+    "stand_up": 1004,
+    "stand_down": 1005,
+    "recovery_stand": 1006,
+    "move": 1008,
+    "sit": 1009,
+    "rise_sit": 1010,
+    "speed_level": 1015
+  },
+  "limits": {
+    "max_vx_mps": 0.5,
+    "min_vx_mps": -0.3,
+    "max_vy_mps": 0.3,
+    "max_wz_rad_s": 0.8,
+    "max_tilt_deg": 20.0,
+    "watchdog_timeout_s": 0.5,
+    "watchdog_poll_s": 0.05
+  },
+  "safety": {
+    "obstacle_stop_distance_m": 1.0,
+    "obstacle_slowdown_margin_m": 0.15,
+    "obstacle_clear_distance_m": 1.35,
+    "obstacle_wait_limit_s": 10.0,
+    "forward_sector_half_angle_deg": 35.0,
+    "estop_engage_damp": false,
+    "max_localization_retries": 3
+  },
+  "battery": {
+    "cells": 8,
+    "nominal_voltage_v": 29.6,
+    "capacity_ah": 8.0,
+    "low_battery_return_pct": 20.0,
+    "critical_battery_pct": 10.0,
+    "charge_resume_pct": 85.0,
+    "dock_xy": [-12.0, -8.3],
+    "dock_radius_m": 0.65
+  },
+  "sensors": {
+    "lidar": {
+      "model": "Unitree L1 4D LiDAR",
+      "frame_id": "utlidar_lidar",
+      "translation_m": [0.28945, 0.0, -0.046825],
+      "range_min_m": 0.15,
+      "range_max_m": 18.0
+    },
+    "front_camera": {
+      "frame_id": "front_camera_optical_frame",
+      "translation_m": [0.32715, 0.0, 0.04297],
+      "width_px": 1280,
+      "height_px": 720,
+      "fx_px": 864.4,
+      "fy_px": 864.4,
+      "cx_px": 640.0,
+      "cy_px": 360.0
+    }
+  }
+}

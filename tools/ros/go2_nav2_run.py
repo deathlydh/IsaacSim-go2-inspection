@@ -29,6 +29,10 @@ from tf2_ros import Buffer, TransformException, TransformListener
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "sites/factory_hall/site.json"
+SITE_DOMAINS = {
+    "factory_hall": ("42", "43"),
+    "factory_v2": ("45", "46"),
+}
 WINDOWS_PYTHON = "/mnt/c/Users/Admin/AppData/Local/Programs/Python/Python312/python.exe"
 KIT_SEND = "D:/isaacsim/skills/isaac-sim-remote/scripts/isaacsim_send.py"
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -215,19 +219,34 @@ def action_transcript(log, result):
         trajectory.append({"stamp_ns": ns, "x": position["x"], "y": position["y"], "yaw_rad": yaw})
 
 
+def load_site_nav2(site_name):
+    if site_name == "factory_v2":
+        cal = json.loads((ROOT / "sites/factory_v2/nav2/nav2_calibration.json").read_text(encoding="utf-8"))
+        return {"nav2": cal, "stations": cal.get("stations", {})}
+    return json.loads(SITE.read_text(encoding="utf-8"))
+
+
 def navigate(args, site, result):
     inspection = site["nav2"]["inspection"]
-    goal = (dict(zip(("x", "y", "yaw_rad"), args.goal)) if args.goal else inspection["goal"])
+    station_override = getattr(args, "station", None)
+    if args.goal:
+        goal = dict(zip(("x", "y", "yaw_rad"), args.goal))
+    elif station_override and isinstance(site.get("stations"), dict) and station_override in site["stations"]:
+        mp = site["stations"][station_override]["map_pose"]
+        goal = {"x": mp["x"], "y": mp["y"], "yaw_rad": mp["yaw_rad"]}
+    else:
+        goal = inspection["goal"]
     if goal is None or not all(math.isfinite(v) for v in goal.values()):
         raise RuntimeError("Calibrate a finite station goal in map first")
-    live = os.environ["ROS_DOMAIN_ID"] == "42"
+    live_domain, _replay_domain = SITE_DOMAINS[args.site]
+    live = os.environ["ROS_DOMAIN_ID"] == live_domain
 
     request = {"pose": {"header": {"frame_id": "map"}, "pose": {
         "position": {"x": goal["x"], "y": goal["y"]},
         "orientation": {"z": math.sin(goal["yaw_rad"] / 2), "w": math.cos(goal["yaw_rad"] / 2)},
     }}}
-    result.update(goal=goal, frame_id="map", station_id=inspection["station_id"],
-                  gauge_id=inspection["gauge_id"], map_yaml=site["nav2"]["map_yaml"],
+    result.update(goal=goal, frame_id="map", station_id=station_override or inspection.get("station_id"),
+                  gauge_id=inspection.get("gauge_id"), map_yaml=site["nav2"]["map_yaml"],
                   action_log="action.log", trajectory=[])
     start = time.monotonic()
     accepted_at = None
@@ -290,35 +309,43 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="mode", required=True)
     check = sub.add_parser("check")
+    check.add_argument("--site", default="factory_hall", choices=sorted(SITE_DOMAINS))
     check.add_argument("--seconds", type=float, default=3.0)
     check.add_argument("--drive-ready", action="store_true")
     calibration = sub.add_parser("calibrate")
+    calibration.add_argument("--site", default="factory_hall", choices=sorted(SITE_DOMAINS))
     calibration.add_argument("--map", type=Path, required=True)
     demo = sub.add_parser("demo")
+    demo.add_argument("--site", default="factory_hall", choices=sorted(SITE_DOMAINS))
     demo.add_argument("--output", type=Path, required=True)
     demo.add_argument("--timeout", type=float, default=150.0)
     demo.add_argument("--cancel-after", type=float)
     demo.add_argument("--goal", type=float, nargs=3, metavar=("X", "Y", "YAW_RAD"))
+    demo.add_argument("--station", type=str, default=None, help="Factory V2 station ID (e.g. R01..V04)")
     args = parser.parse_args()
     if args.mode == "demo" and (
             not math.isfinite(args.timeout) or args.timeout <= 0
             or (args.cancel_after is not None and (
                 not math.isfinite(args.cancel_after) or args.cancel_after <= 0))):
         parser.error("Demo timeouts must be finite and positive")
+    live_domain, replay_domain = SITE_DOMAINS[args.site]
     domain = os.environ.get("ROS_DOMAIN_ID")
-    if domain not in ("42", "43") or (args.mode == "calibrate" and domain != "42"):
-        parser.error("Set ROS_DOMAIN_ID=42 (live) or 43 (replay). Calibration requires live SLAM.")
+    if domain not in (live_domain, replay_domain) or (args.mode == "calibrate" and domain != live_domain):
+        parser.error(
+            f"Set ROS_DOMAIN_ID={live_domain} (live) or {replay_domain} (replay) for {args.site}. "
+            "Calibration requires live SLAM."
+        )
     if args.mode == "demo":
         args.output.mkdir(parents=True, exist_ok=False)
-    site = json.loads(SITE.read_text(encoding="utf-8"))
-    result = {"domain": int(domain), "started_utc": datetime.now(timezone.utc).isoformat()}
+    site = load_site_nav2(args.site)
+    result = {"site": args.site, "domain": int(domain), "started_utc": datetime.now(timezone.utc).isoformat()}
     try:
         if args.mode == "demo":
-            if domain == "42":
+            if domain == live_domain:
                 # Let the DDS probe process exit before starting the action client.
                 with (args.output / "preflight.json").open("w", encoding="utf-8") as probe_log:
                     probe = subprocess.run([
-                        sys.executable, str(Path(__file__).resolve()), "check", "--drive-ready",
+                        sys.executable, str(Path(__file__).resolve()), "check", "--site", args.site, "--drive-ready",
                     ], stdout=probe_log, check=False, timeout=40)
                 if probe.returncode:
                     raise RuntimeError("Drive preflight failed. See preflight.json.")
@@ -335,7 +362,7 @@ def main():
                 observer.scans.clear()
                 observer.pump(args.seconds)
                 result.update(observer.check())
-                if args.drive_ready and (domain != "42" or result["map_to_odom_publishers"] != ["amcl"]
+                if args.drive_ready and (domain != live_domain or result["map_to_odom_publishers"] != ["amcl"]
                                          or result["cmd_vel_publishers"] != 1):
                     raise RuntimeError("Driving requires live AMCL and exactly one /cmd_vel publisher")
                 return int(not result["scan_tf_checked"] or bool(result["tf_errors"])

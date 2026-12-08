@@ -158,7 +158,7 @@ class RosTransport:
 
 
 class Go2Navigation:
-    def __init__(self, session, profile=PROFILE, *, bridge=True):
+    def __init__(self, session, profile=PROFILE, *, bridge=True, camera_bridge=False, backend_url=None):
         with open(profile, encoding="utf-8") as file:
             config = json.load(file)
         lidar_cfg, self.cfg = config["lidar"], config["bridge"]
@@ -177,7 +177,7 @@ class Go2Navigation:
         self.control = install_control(session, upgrade=True)
         self.timeline = omni.timeline.get_timeline_interface()
         self.callbacks = []
-        self.update_sub = self.stage_sub = self.ros = self.lidar = None
+        self.update_sub = self.stage_sub = self.ros = self.lidar = self.camera_bridge = None
         self.epoch = None
         self.sim_ns = 0
         self.due = dict.fromkeys(self.periods, 0)
@@ -199,6 +199,8 @@ class Go2Navigation:
                 self.ros = RosTransport(self.receive)
                 tf = self.ros.transform("base_link", "lidar_link", self.lidar.translation, self.lidar.quat)
                 self.ros.static.publish(self.ros.TF(transforms=[tf]))
+            if camera_bridge:
+                self.attach_camera_bridge(backend_url=backend_url)
             for callback, event in (
                 (self.before_step, IsaacEvents.PRE_PHYSICS_STEP),
                 (self.after_step, IsaacEvents.POST_PHYSICS_STEP),
@@ -213,6 +215,30 @@ class Go2Navigation:
         except Exception:
             self.close()
             raise
+
+    def attach_camera_bridge(self, *, backend_url=None, publish_hz=10.0):
+        """Attach safe FrontCamera -> ROS 2 (/camera/front/*) bridge without altering render lifecycle."""
+        if self.camera_bridge is not None and not self.camera_bridge.closed:
+            return self.camera_bridge
+        from camera_ros_bridge import IsaacCameraRosBridge
+        from go2_camera import FrontCamera
+
+        cam = FrontCamera.live(ROBOT)
+        owns_camera = False
+        if cam is None:
+            cam = FrontCamera.create(robot_path=ROBOT, window=False)
+            owns_camera = True
+        self.camera_bridge = IsaacCameraRosBridge(
+            cam,
+            ros_node=self.ros.node if self.ros is not None else None,
+            owns_camera=owns_camera,
+            publish_hz=publish_hz,
+            backend_url=backend_url,
+            stamp_provider=lambda: self.sim_ns,
+            enable_ros=self.ros is not None,
+            attach_kit_hooks=True,
+        )
+        return self.camera_bridge
 
     @staticmethod
     def period(rate):
@@ -349,6 +375,9 @@ class Go2Navigation:
         for callback in self.callbacks:
             SimulationManager.deregister_callback(callback)
         self.callbacks.clear()
+        if self.camera_bridge is not None:
+            self.camera_bridge.close()
+            self.camera_bridge = None
         if self.ros is not None:
             self.ros.close()
             self.ros = None

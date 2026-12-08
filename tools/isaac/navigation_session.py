@@ -41,11 +41,20 @@ if action == "attach":
 
     importlib.reload(go2_navigation)
 
+    with_camera = camera_bridge if "camera_bridge" in dir() else False
+    cam_backend_url = backend_url if "backend_url" in dir() else None
     navigation = go2_navigation.Go2Navigation(
-        session, profile if "profile" in dir() else go2_navigation.PROFILE, bridge=with_bridge)
+        session,
+        profile if "profile" in dir() else go2_navigation.PROFILE,
+        bridge=with_bridge,
+        camera_bridge=with_camera,
+        backend_url=cam_backend_url,
+    )
     session.navigation = navigation
 elif navigation is None:
     raise RuntimeError("Navigation is not attached")
+elif action == "attach_camera":
+    navigation.attach_camera_bridge(backend_url=backend_url if "backend_url" in dir() else None)
 elif action in ("manual", "ros"):
     navigation.set_mode(action)
 elif action == "close":
