@@ -162,7 +162,42 @@ class TestBackendAPIAndDatabase(unittest.TestCase):
         cam = self.client.get("/api/v1/camera/latest.jpg?overlay=1")
         self.assertEqual(cam.status_code, 200)
         self.assertEqual(cam.headers["content-type"], "image/jpeg")
+        self.assertIn("no-store", cam.headers.get("cache-control", ""))
+        self.assertEqual(cam.headers.get("pragma"), "no-cache")
         self.assertTrue(cam.content.startswith(b"\xff\xd8"))
+
+        # Verify MJPEG stream yields valid JPEG chunks, sets no-store headers, and exits cleanly on disconnect
+        stream_resp = self.client.get("/api/v1/camera/stream?overlay=1&max_frames=2")
+        self.assertEqual(stream_resp.status_code, 200)
+        self.assertIn("no-store", stream_resp.headers.get("cache-control", ""))
+        self.assertEqual(stream_resp.headers.get("pragma"), "no-cache")
+        self.assertEqual(stream_resp.content.count(b"--frame"), 2)
+
+        # Verify mjpeg_generator stops immediately when request.is_disconnected() turns True
+        import asyncio
+
+        class _FakeDisconnectReq:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            async def is_disconnected(self) -> bool:
+                self.calls += 1
+                return self.calls > 2  # allow 1 frame (2 checks), then disconnect
+
+        async def _consume() -> int:
+            cam_mgr = self.app.state.services["camera"]
+            req = _FakeDisconnectReq()
+            chunks = []
+            async for ch in cam_mgr.mjpeg_generator(overlay=True, fps=20.0, request=req):
+                chunks.append(ch)
+            return len(chunks)
+
+        self.assertEqual(asyncio.run(_consume()), 1)
+
+        # Verify cv.avg_ms reflects CV inference processing_ms (not PNG disk write time)
+        st = self.client.get("/api/v1/system/status").json()
+        self.assertGreater(st["cv"]["avg_ms"], 0.0)
+        self.assertLess(st["cv"]["avg_ms"], 80.0)
 
         hist = self.client.get("/api/v1/instruments/P03G/history?limit=50")
         self.assertEqual(hist.status_code, 200)

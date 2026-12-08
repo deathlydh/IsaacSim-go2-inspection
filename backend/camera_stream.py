@@ -81,14 +81,27 @@ class CameraStreamManager:
         self,
         overlay: bool = True,
         fps: float = 10.0,
+        request: Any = None,
+        max_frames: int | None = None,
     ) -> AsyncGenerator[bytes, None]:
         delay = 1.0 / max(1.0, min(fps, 20.0))
-        while True:
-            jpeg = self.get_latest_jpeg(overlay=overlay)
-            header = (
-                b"--frame\r\n"
-                b"Content-Type: image/jpeg\r\n"
-                + f"Content-Length: {len(jpeg)}\r\n\r\n".encode("ascii")
-            )
-            yield header + jpeg + b"\r\n"
-            await asyncio.sleep(delay)
+        sent = 0
+        try:
+            while max_frames is None or sent < max_frames:
+                if request is not None and await request.is_disconnected():
+                    break
+                jpeg = await asyncio.to_thread(self.get_latest_jpeg, overlay=overlay)
+                if request is not None and await request.is_disconnected():
+                    break
+                header = (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n"
+                    + f"Content-Length: {len(jpeg)}\r\n\r\n".encode("ascii")
+                )
+                yield header + jpeg + b"\r\n"
+                sent += 1
+                if max_frames is not None and sent >= max_frames:
+                    break
+                await asyncio.sleep(delay)
+        except (asyncio.CancelledError, ConnectionResetError, BrokenPipeError):
+            return
