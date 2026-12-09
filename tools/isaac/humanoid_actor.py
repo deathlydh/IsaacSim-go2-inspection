@@ -213,11 +213,75 @@ _RETARGETED_ANIMS_ZLIB_B64 = (
     "AYuvTb1fUFPv9MKaes9CywttvdMrq/mnZDWvT2E1r5+mrbcybn99iVGfrTfqm7/+9f8D/CFZKg=="
 )
 
+# Exact 101-joint Skeleton topology & restTransforms from NVIDIA Isaac Sim 6.1
+# `male_adult_construction_01_new.usd` so UsdSkel animations match jointCount=101
+# with zero `[omni.anim.skelJoint.plugin] Buffer size mismatch` console errors.
+_SKELETON_101_REST_ZLIB_B64 = (
+    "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"
+    "1b1xBrko74g//wLOpm6j"
+)
+
 
 @lru_cache(maxsize=1)
 def _load_retargeted_anims() -> dict[str, Any]:
-    raw = zlib.decompress(base64.b64decode(_RETARGETED_ANIMS_ZLIB_B64))
-    return json.loads(raw.decode("utf-8"))
+    raw50 = json.loads(zlib.decompress(base64.b64decode(_RETARGETED_ANIMS_ZLIB_B64)).decode("utf-8"))
+    rest101 = json.loads(zlib.decompress(base64.b64decode(_SKELETON_101_REST_ZLIB_B64)).decode("utf-8"))
+
+    j50_idx = {name: idx for idx, name in enumerate(raw50["joints"])}
+    joints101: list[str] = rest101["joints"]
+    rest_t: list[list[float]] = rest101["t"]
+    rest_r: list[list[float]] = rest101["r"]
+
+    def _expand_clip(clip50: dict[str, Any]) -> dict[str, Any]:
+        bt50 = clip50["base_trans"]
+        base_trans_101 = [
+            bt50[j50_idx[name]] if name in j50_idx else rest_t[i]
+            for i, name in enumerate(joints101)
+        ]
+        frames_101 = []
+        for fr in clip50["frames"]:
+            q50 = fr["q"]
+            q101 = [
+                q50[j50_idx[name]] if name in j50_idx else rest_r[i]
+                for i, name in enumerate(joints101)
+            ]
+            frames_101.append({"t": fr["t"], "hip": fr["hip"], "q": q101})
+        return {"base_trans": base_trans_101, "frames": frames_101}
+
+    return {
+        "joints": joints101,
+        "idle": _expand_clip(raw50["idle"]),
+        "walk": _expand_clip(raw50["walk"]),
+    }
 
 
 @dataclass(frozen=True)

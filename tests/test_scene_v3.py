@@ -362,6 +362,8 @@ class TestSceneV3AssetsAndUSD(unittest.TestCase):
         walk_anim = stage.GetPrimAtPath(f"{WORKER_PRIM_PATH}/Animations/Walk")
         self.assertEqual(idle_anim.GetTypeName(), "SkelAnimation")
         self.assertEqual(walk_anim.GetTypeName(), "SkelAnimation")
+        self.assertEqual(len(UsdSkel.Animation(idle_anim).GetJointsAttr().Get()), 101)
+        self.assertEqual(len(UsdSkel.Animation(walk_anim).GetJointsAttr().Get()), 101)
         self.assertEqual(idle_anim.GetAttribute("inspection:sourceAnimationUrl").Get(), IDLE_ANIM_USD_URL)
         self.assertEqual(walk_anim.GetAttribute("inspection:sourceAnimationUrl").Get(), WALK_ANIM_USD_URL)
         skel_prim = stage.GetPrimAtPath(f"{WORKER_PRIM_PATH}/{SKELETON_REL_PATH}")

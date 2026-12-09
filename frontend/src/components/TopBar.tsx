@@ -58,7 +58,7 @@ export const TopBar: React.FC = () => {
 
   const handleIsaacButtonClick = async () => {
     if (isaacConnected) {
-      if (!isIsaacMode) {
+      if (!isIsaacMode || !systemStatus.robot_connected) {
         setSwitchingMode(true);
         try {
           const res = await api.setSystemMode('isaac');
@@ -172,7 +172,7 @@ export const TopBar: React.FC = () => {
 
   const handleSwitchMode = async (mode: AdapterMode) => {
     setModeMenuOpen(false);
-    if (mode === systemStatus.active_mode) return;
+    if (mode === systemStatus.active_mode && systemStatus.robot_connected) return;
     setSwitchingMode(true);
     try {
       const res = await api.setSystemMode(mode);

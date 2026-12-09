@@ -31,6 +31,8 @@ data/*.db-*
 data/outbox.jsonl
 data/media/
 data/gauges/
+data/logs/
+scenes/textures/v2/live/
 
 # Large screen captures & recordings
 shots/*.mp4

@@ -1,18 +1,19 @@
-# Матрица верификации требований ТЗ §1–§14 (Product V3.1 «Живой цех»)
+# Матрица верификации требований ТЗ §1–§14 (Product V3.2 «Живой 3D-цех в 1 клик»)
 
-Дата финальной верификации: `2026-12-08`  
-Ветка релиза: `swarm/product-v3` (оригинальная ветка V1 `main` @ `a49c94a` и файлы `start_factory.bat`, `sites/factory_hall/` не изменены).  
+Дата финальной верификации: `2026-12-09`  
+Ветка релиза: `main` (слито из `swarm/product-v3`; оригинальная версия V1 @ `a49c94a` закреплена в ветке `legacy/v1` и теге `v1-legacy`, файлы `start_factory.bat`, `sites/factory_hall/` сохранены без поломок).  
 Основание: Техническое задание «Разработка симуляционного прототипа инспекционного робота Unitree Go2 EDU» (редакция 7 октября 2026 года), разделы **§1–§14** — строгое соответствие **1-к-1**.
 
 ---
 
-## Сводные результаты финального прогона (Release Readiness — V3.1)
+## Сводные результаты финального прогона (Release Readiness — V3.2)
 
 | Проверка | Объём / среда | Итог | Артефакт / доказательство |
 | --- | --- | --- | --- |
-| Полный набор тестов (`python -m unittest discover -s tests -v`) | **121 тест** (40 V1 + 81 V3/V3.1: `FACE_Z=1.28 м` / XY-инвариантность, PTZ `mount="ptz_mast"`, `live_scene_controller`, `realistic` + 2–4 аномалии, API `sync-instruments` / `worker`, `SystemManager`, `SimGo2Adapter`, `TcpKitClient`, RTX `MockGo2Adapter`, AST zero-leak, 10 сценариев §12) | **121/121 OK** (0 fail, 0 err, 191.1 с) | `tests/test_*.py` |
-| Сборка и проверка типов веб-пульта (`npx.cmd tsc --noEmit && npm.cmd run build`) | React 18 + TypeScript + Vite 6 + Tailwind (`SimModeSeedControl`, live 3D Isaac controls) | **0 ошибок**, `frontend/dist/index.html` актуален на диске (4.20 с) | `frontend/dist/` |
-| Офлайн-проверка OpenUSD-сцены Factory V2/V3.1 | `build_factory_v2.py --check` + `check_factory_v2.py` | **PASS** (0 коллизий, просветы ≥ 0.38 м, `FACE_Z = 1.28 м`, `+20°` PTZ-фрустум на все 72 прибора и 16 AprilTag, 0 пересечений во всех 4 зонах) | `scenes/factory_v2.usda`, `tools/isaac/check_factory_v2.py` |
+| Полный набор тестов (`python -m unittest discover -s tests -q`) | **135 тестов** (40 V1 + 95 V3/V3.1/V3.2: 1-клик 3D-мост, автоподключение `8227` без split-brain после рестарта БД, прямая походка `robot_lab` + PhysX LiDAR, PTZ HTTP `:8765`, 101-суставный скелет `Worker01`, `FACE_Z=1.28 м`, `realistic` + 2–4 аномалии, AST zero-leak, 10 сценариев §12) | **135/135 OK** (0 fail, 0 err) | `tests/test_*.py` |
+| Сборка и проверка типов веб-пульта (`npx.cmd tsc --noEmit && npm.cmd run build`) | React 18 + TypeScript + Vite 6 + Tailwind (`TopBar` 1-клик Isaac Sim, `CameraFeed` честный статус `3D ISAAC PTZ • LIVE`, компактная 2D LiDAR мини-карта в `ActiveMissionView`) | **0 ошибок**, `frontend/dist/index.html` актуален на диске (7.04 с) | `frontend/dist/` |
+| Офлайн-проверка OpenUSD-сцены Factory V2/V3.2 | `build_factory_v2.py --check` + `check_factory_v2.py` | **PASS** (0 коллизий, просветы ≥ 0.38 м, `FACE_Z = 1.28 м`, `+20°` PTZ-фрустум, `Worker01` = **101 сустав** с 0 ошибок `omni.anim.skelJoint.plugin`, `factory_v2.usda` = `8.16 МБ`) | `scenes/factory_v2.usda`, `tools/isaac/check_factory_v2.py` |
+| Живой 3D-обход Unitree Go2 EDU (`127.0.0.1:8227` + `:8765`) | Сквозная ходьба `robot_lab` (`dock → R01 → R02 → dock`, `13.485 м` за `149.66 с`, 90 точек PhysX LiDAR) + живой прогон `Mission #10` по цеху + запись 4 живых GIF (`go2_real_walk_3d.gif`, `go2_ptz_cv_live.gif`, `worker_patrol_3d.gif`, `scada_console_live.gif`) | **PASS** (14/14 проверок QA, PTZ `:8765` `7–13 мс`, CV `8/8` с 1-й попытки за `40.6 мс`, `0` ошибок Chrome CDP) | `reports/final_verification/live_isaac_walk_qa.json`, `docs/media/*.gif` |
 | Живые RTX-рендеры NVIDIA Isaac Sim 6.1 (`127.0.0.1:8227`) | **11 свежих ракурсов `1280×720`** (`overview` `normal`/`challenging`, 4 зоны с щитами `1.28 м`, `dock`, крупный план `scene_go2_ptz.png` с PTZ-мачтой на спине Go2, `P01` до/после рандомизации `seed=153`, шагающий рабочий `scene_worker_walking.png`) | **11/11 PASS**, 7 зонных кадров синхронизированы в `assets/ui_camera_views/`, рабочий припаркован и Kit безопасно остановлен (`playing=False`) | `reports/final_verification/scene_*.png`, `assets/ui_camera_views/` |
 | Живое управление 3D-сценой через REST API (`8227`) | `POST /api/v1/system/isaac/sync-instruments` (`mode="realistic"`, `seed=153`) + `POST /api/v1/system/isaac/worker` (`start`/`stop`) + `GET /api/v1/system/isaac/status` + `switch_mode("isaac")` | **PASS** (`isaac_synced=True`, 16 аналоговых + 48 цифровых обновлены без перезагрузки сцены, 4 аномалии; рабочий `walk_in`/`walk_out` `Walk` → `parked`) | `tools/isaac/live_scene_controller.py`, `backend/system_manager.py`, `backend/main.py` |
 | Реальный CV на живых `+20°` RTX-рендерах `P01` до и после рандомизации (`cv/pipeline.py`) | Базовый `scene_station_p01.png` и живой рандомизированный `scene_station_p01_randomized.png` (`seed=153`, 4 прибора + AprilTag #9) | **До**: 4/4 (`58.0 °C` [эталон `58.3`], `4.0 % LEL`, `48.0 % RH`, `685.0 ppm`, **48.3 мс**); **После `seed=153`**: **4/4 с ошибкой `0.000`** (`102.9 °C [ALARM]`, `4.7 % LEL`, `49.8 % RH`, `817.0 ppm`, **37.8 мс CPU**, `overexposed_ratio=0.0`) | `reports/final_verification/scene_station_p01_randomized.png`, `scene_p01_cv_annotated.png` |

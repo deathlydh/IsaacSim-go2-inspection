@@ -85,11 +85,13 @@ def run(*, drive, live):
     node.create_subscription(Clock, "/clock", tick, qos_profile_sensor_data)
     if publisher is not None:
         node.create_subscription(Twist, RAW_TOPIC, receive, 1)
+    clock_stall_timeout_s = max(2.0, float(os.environ.get("GO2_NAV2_CLOCK_TIMEOUT_S", "12.0")))
     try:
         while rclpy.ok() and error is None:
             rclpy.spin_once(node, timeout_sec=0.05)
             # Mapping in domain 43 can save the last map after playback ends.
-            if live and tick_at is not None and time.monotonic() - tick_at >= 2.0:
+            # Tolerate brief Isaac Sim RTX/texture-sync stalls without tearing down Nav2.
+            if live and tick_at is not None and time.monotonic() - tick_at >= clock_stall_timeout_s:
                 error = "Live clock stopped. Start a new episode."
         if error:
             node.get_logger().error(error)

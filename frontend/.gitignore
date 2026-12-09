@@ -1,5 +1,5 @@
 node_modules/
-dist/
+# Note: dist/ is intentionally tracked for Zero-CLI 1-click launch (Go2_Full_3D_Start.bat)
 .vite/
 *.local
 *.log

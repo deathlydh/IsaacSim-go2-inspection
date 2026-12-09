@@ -132,21 +132,25 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ compact = false, classNa
               <span
                 className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-bold tracking-wide text-emerald-200 whitespace-nowrap"
                 title={
-                  systemStatus.isaac_sim.connected
+                  systemStatus.isaac_sim.connected && systemStatus.robot_connected
                     ? `Живой поток 3D PTZ из Isaac Sim (порт ${systemStatus.isaac_sim.camera_http_port ?? 8765})`
-                    : 'Режим Isaac Sim активен, ожидание порта 8227'
+                    : 'Режим Isaac Sim выбран, ожидание подключения 3D-адаптера'
                 }
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    systemStatus.isaac_sim.connected
+                    systemStatus.isaac_sim.connected && systemStatus.robot_connected
                       ? 'bg-emerald-400 animate-pulse'
-                      : 'bg-emerald-400/40'
+                      : 'bg-amber-400/70'
                   }`}
                 />
-                <span>3D ISAAC PTZ • LIVE</span>
+                <span>
+                  {systemStatus.isaac_sim.connected && systemStatus.robot_connected
+                    ? '3D ISAAC PTZ • LIVE'
+                    : 'ISAAC 3D • ПОДКЛЮЧЕНИЕ'}
+                </span>
               </span>
-              {!systemStatus.isaac_sim.connected && (
+              {(!systemStatus.isaac_sim.connected || !systemStatus.robot_connected) && (
                 <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-800/90 border border-amber-400/40 text-[10px] font-mono text-amber-300 whitespace-nowrap">
                   офлайн
                 </span>

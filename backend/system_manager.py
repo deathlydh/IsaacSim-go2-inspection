@@ -67,9 +67,13 @@ class SystemManager:
         self._lock = threading.RLock()
 
         settings = db.get_settings()
-        self.active_mode: str = str(settings.get("active_mode", "mock"))
-        if self.active_mode not in ("mock", "isaac", "real_go2_edu"):
-            self.active_mode = "mock"
+        actual_adapter_mode = str(getattr(mission_manager.adapter, "mode_name", "mock") or "mock")
+        if actual_adapter_mode not in ("mock", "isaac", "real_go2_edu"):
+            actual_adapter_mode = "mock"
+        # Always boot with active_mode aligned to the actually attached MissionManager adapter
+        # (never load a stale 'isaac' label from SQLite while MockGo2Adapter is still attached;
+        # the background 8227 monitor will immediately auto-switch and attach SimGo2Adapter).
+        self.active_mode: str = actual_adapter_mode
         self.isaac_host: str = str(settings.get("isaac_host", "127.0.0.1"))
         self.isaac_port: int = int(settings.get("isaac_port", 8227))
         self.ros2_domain_wsl: int = int(settings.get("ros2_domain_wsl", 45))
@@ -221,6 +225,7 @@ class SystemManager:
         probe = self.probe_isaac_sim(timeout_s=0.25)
         reachable = bool(probe["connected"])
         if not reachable:
+            adapter_to_disconnect: Any = None
             with self._lock:
                 self._isaac_connected = False
                 self._isaac_ready = False
@@ -229,6 +234,18 @@ class SystemManager:
                 self._isaac_walk_status = "idle"
                 self._auto_switch_attempted_online = False
                 launching = self._is_isaac_launching_unlocked()
+                cur_ad = self.mission_manager.adapter
+                if (
+                    getattr(cur_ad, "mode_name", "") == "isaac"
+                    and bool(getattr(cur_ad, "_connected", getattr(cur_ad, "connected", False)))
+                    and not self._is_mission_active()
+                ):
+                    adapter_to_disconnect = cur_ad
+            if adapter_to_disconnect is not None and callable(getattr(adapter_to_disconnect, "disconnect", None)):
+                try:
+                    adapter_to_disconnect.disconnect()
+                except Exception:
+                    pass
             return {
                 "connected": False,
                 "ready": False,
@@ -290,11 +307,19 @@ class SystemManager:
             self._isaac_direct_walk_ready = direct_walk
             self._isaac_camera_http_port = cam_port
             self._isaac_walk_status = walk_status
+            live_adapter = self.mission_manager.adapter
+            live_adapter_mode = getattr(live_adapter, "mode_name", "")
+            live_adapter_connected = bool(
+                getattr(live_adapter, "_connected", getattr(live_adapter, "connected", False))
+            )
+            needs_isaac_attach = (
+                (self.active_mode == "mock" and not self._user_pinned_mock)
+                or (self.active_mode == "isaac" and (live_adapter_mode != "isaac" or not live_adapter_connected))
+            )
             should_auto_switch = (
                 ready
                 and playing
-                and self.active_mode == "mock"
-                and not self._user_pinned_mock
+                and needs_isaac_attach
                 and not self._auto_switch_attempted_online
                 and not self._is_mission_active()
             )

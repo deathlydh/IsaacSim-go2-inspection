@@ -1246,6 +1246,117 @@ class TestBackendAPIAndDatabase(unittest.TestCase):
             finally:
                 db.close()
 
+    def test_19_persisted_isaac_mode_on_restart_never_leaves_mock_split_brain(self) -> None:
+        from adapters.base import RobotPose, RobotTelemetry
+        from backend.system_manager import SystemManager
+        from mission.manager import MissionManager
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db = DataService(db_path=root / "persisted.db", media_dir=root / "media")
+            # Simulate an existing DB where a previous session saved active_mode='isaac'
+            db.update_settings({"active_mode": "isaac"}, actor="operator")
+
+            mock_ad = MockGo2Adapter(time_scale=0.0, cruise_speed_mps=8.0)
+            mm = MissionManager(data_service=db, adapter=mock_ad)
+            sys_mgr = SystemManager(
+                db=db,
+                mission_manager=mm,
+                mock_adapter=mock_ad,
+                auto_monitor_interval_s=0.0,
+            )
+
+            class _FakeSim:
+                mode_name = "isaac"
+                nav2_available = False
+                isaac_ready = True
+                isaac_playing = True
+                direct_walk_ready = True
+                camera_http_port = 8765
+                walk_status = "idle"
+
+                def __init__(self) -> None:
+                    self._connected = False
+
+                def connect(self) -> bool:
+                    self._connected = True
+                    return True
+
+                def disconnect(self) -> None:
+                    self._connected = False
+
+                def get_telemetry(self) -> RobotTelemetry:
+                    return RobotTelemetry(
+                        pose=RobotPose(-12.0, -8.3, 90.0),
+                        connected=self._connected,
+                        mode="isaac",
+                    )
+
+                def clear_faults(self) -> None:
+                    pass
+
+            class _FakeKitReady:
+                def get_live_state(self, timeout_s: float = 1.5) -> dict:
+                    _ = timeout_s
+                    return {
+                        "ok": True,
+                        "ready": True,
+                        "playing": True,
+                        "direct_walk_ready": True,
+                        "camera_http_port": 8765,
+                        "walk_status": "idle",
+                    }
+
+            fake_sim = _FakeSim()
+            sys_mgr._kit_client = _FakeKitReady()
+            sys_mgr._extra_adapters["isaac"] = fake_sim
+            try:
+                # 1. At boot, active_mode MUST match attached mock_adapter (no split-brain!)
+                self.assertEqual(sys_mgr.active_mode, "mock")
+                self.assertIs(mm.adapter, mock_ad)
+
+                # 2. First monitor tick sees ready & playing -> swaps adapter to SimGo2Adapter!
+                with (
+                    patch.object(
+                        sys_mgr,
+                        "probe_isaac_sim",
+                        return_value={"connected": True, "host": "127.0.0.1", "port": 8227, "scene": "factory_v2"},
+                    ),
+                    patch.object(sys_mgr, "_load_optional_adapter", return_value=fake_sim),
+                ):
+                    r_on = sys_mgr._monitor_isaac_once()
+                self.assertTrue(r_on["auto_switched"])
+                self.assertEqual(sys_mgr.active_mode, "isaac")
+                self.assertIs(mm.adapter, fake_sim)
+                self.assertTrue(sys_mgr.get_status()["robot_connected"])
+
+                # 3. Isaac Sim goes offline while idle -> disconnects adapter cleanly
+                with patch.object(
+                    sys_mgr,
+                    "probe_isaac_sim",
+                    return_value={"connected": False, "host": "127.0.0.1", "port": 8227, "scene": "factory_v2"},
+                ):
+                    sys_mgr._monitor_isaac_once()
+                self.assertFalse(fake_sim._connected)
+                self.assertFalse(sys_mgr.get_status()["robot_connected"])
+
+                # 4. Isaac Sim restarts and comes back ready -> auto-reconnects SimGo2Adapter!
+                with (
+                    patch.object(
+                        sys_mgr,
+                        "probe_isaac_sim",
+                        return_value={"connected": True, "host": "127.0.0.1", "port": 8227, "scene": "factory_v2"},
+                    ),
+                    patch.object(sys_mgr, "_load_optional_adapter", return_value=fake_sim),
+                ):
+                    r_re = sys_mgr._monitor_isaac_once()
+                self.assertTrue(r_re["auto_switched"])
+                self.assertTrue(fake_sim._connected)
+                self.assertTrue(sys_mgr.get_status()["robot_connected"])
+            finally:
+                sys_mgr.shutdown()
+                db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

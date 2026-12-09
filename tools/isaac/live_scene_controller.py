@@ -414,6 +414,9 @@ class _SkelClipSampler:
         self.unit_scales: Any = None
         self.clips: dict[str, dict[str, Any]] = {}
 
+        raw_embed = _load_retargeted_anims()
+        expected_joints = len(raw_embed["joints"])
+
         for clip_name in ("Idle", "Walk"):
             prim = stage.GetPrimAtPath(f"{worker_path}/Animations/{clip_name}")
             if prim and prim.IsValid() and prim.GetTypeName() == "SkelAnimation":
@@ -422,7 +425,7 @@ class _SkelClipSampler:
                 trans_attr = sa.GetTranslationsAttr()
                 rots_attr = sa.GetRotationsAttr()
                 samples = sorted(set(rots_attr.GetTimeSamples()) | set(trans_attr.GetTimeSamples()))
-                if joints and samples:
+                if joints and samples and len(joints) >= expected_joints:
                     if self.joints is None:
                         self.joints = Vt.TokenArray(list(joints))
                         self.unit_scales = Vt.Vec3hArray([Gf.Vec3h(1.0, 1.0, 1.0)] * len(joints))
@@ -438,9 +441,10 @@ class _SkelClipSampler:
                         "rotations": frames_rq,
                     }
 
-        # Fallback to embedded retargeted clips from humanoid_actor.py if stage animations lack samples
+        # Fallback to embedded 101-joint retargeted clips from humanoid_actor.py if stage animations
+        # lack samples or were built with a smaller legacy joint subset.
         if "Idle" not in self.clips or "Walk" not in self.clips:
-            raw = _load_retargeted_anims()
+            raw = raw_embed
             joints_list = raw["joints"]
             if self.joints is None:
                 self.joints = Vt.TokenArray(joints_list)
